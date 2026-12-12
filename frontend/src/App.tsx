@@ -4,6 +4,8 @@ import Navbar from "@/components/layout/Navbar"
 import Home from "@/pages/Home"
 import Challenges from "@/pages/Challenges"
 import LoginChallenge from "@/pages/LoginChallenge"
+import RegistrationChallenge from "@/pages/RegistrationChallenge"
+import CalculatorChallenge from "@/pages/CalculatorChallenge"
 
 function ComingSoon({ title }: { title: string }) {
   return (
@@ -46,6 +48,16 @@ function App() {
       <Route
         path="/challenges/login"
         element={<LoginChallenge />}
+      />
+
+      <Route
+        path="/challenges/registration"
+        element={<RegistrationChallenge />}
+      />
+
+      <Route
+        path="/challenges/calculator"
+        element={<CalculatorChallenge />}
       />
 
         <Route

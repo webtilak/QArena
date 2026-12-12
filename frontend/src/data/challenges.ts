@@ -33,7 +33,7 @@ export const challenges: Challenge[] = [
     xp: 100,
     category: "Form Testing",
     path: "/challenges/registration",
-    available: false,
+    available: true,
   },
   {
     id: 3,
@@ -45,7 +45,7 @@ export const challenges: Challenge[] = [
     xp: 100,
     category: "Logic Testing",
     path: "/challenges/calculator",
-    available: false,
+    available: true,
   },
   {
     id: 4,
