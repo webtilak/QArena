@@ -87,7 +87,7 @@ function Navbar() {
             <NavLink
               key={link.path}
               to={link.path}
-              end
+              end={link.path==="/"}
               className={({ isActive }) =>
                 `relative py-2 text-sm font-medium
                 transition-colors duration-300 ${

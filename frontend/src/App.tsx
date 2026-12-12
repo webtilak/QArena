@@ -2,6 +2,8 @@ import { Routes, Route, Link } from "react-router-dom"
 
 import Navbar from "@/components/layout/Navbar"
 import Home from "@/pages/Home"
+import Challenges from "@/pages/Challenges"
+import LoginChallenge from "@/pages/LoginChallenge"
 
 function ComingSoon({ title }: { title: string }) {
   return (
@@ -36,10 +38,15 @@ function App() {
 
         <Route path="/" element={<Home />} />
 
-        <Route
-          path="/challenges"
-          element={<ComingSoon title="Challenges" />}
-        />
+      <Route
+        path="/challenges"
+        element={<Challenges />}
+      />
+
+      <Route
+        path="/challenges/login"
+        element={<LoginChallenge />}
+      />
 
         <Route
           path="/leaderboard"
