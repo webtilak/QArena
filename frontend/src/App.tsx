@@ -8,6 +8,8 @@ import RegistrationChallenge from "@/pages/RegistrationChallenge"
 import CalculatorChallenge from "@/pages/CalculatorChallenge"
 import CartChallenge from "@/pages/CartChallenge"
 import ExamChallenge from "@/pages/ExamChallenge"
+import DatabaseCheck from "@/pages/DatabaseCheck"
+import AccountPages from "@/pages/AccountPages"
 
 
 function ComingSoon({ title }: { title: string }) {
@@ -42,6 +44,14 @@ function App() {
       <Routes>
 
         <Route path="/" element={<Home />} />
+
+
+      {import.meta.env.DEV && (
+        <Route
+          path="/db-check"
+          element={<DatabaseCheck />}
+        />
+      )}
 
       <Route
         path="/challenges"
@@ -78,19 +88,19 @@ function App() {
           element={<ComingSoon title="Leaderboard" />}
         />
 
-        <Route
-          path="/dashboard"
-          element={<ComingSoon title="Dashboard" />}
-        />
-
-        <Route
+       <Route
           path="/login"
-          element={<ComingSoon title="Login" />}
+          element={<AccountPages />}
         />
 
         <Route
           path="/register"
-          element={<ComingSoon title="Register" />}
+          element={<AccountPages />}
+        />
+
+        <Route
+          path="/dashboard"
+          element={<AccountPages />}
         />
 
         <Route

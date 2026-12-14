@@ -1,8 +1,11 @@
-import { useState, type SyntheticEvent } from "react"
+import { useAccount } from "./useAccount"
+import { supabase } from "../lib/supabase"
+import { evidence } from "./evidence"
+import { useEffect, useState, type SyntheticEvent } from "react"
 import { Link } from "react-router-dom"
 
 import type { ReactNode } from "react"
-import { assess, loadReports, type Lab, type Run } from "./labs"
+import { assess, loadReports, type Lab, type Run, type Report } from "./labs"
 
 const panel = "rounded-2xl border border-white/10 bg-[#111114] p-5 sm:p-7"
 const field = "mt-2 block w-full rounded-xl border border-white/15 bg-[#09090c] p-3 text-white focus:outline-violet-400"
@@ -21,11 +24,44 @@ type Props = {
   children: ReactNode
 }
 
-export default function ChallengeLab({difficulty = "Easy", points = 20, bonus = 0, resetCart, lab, title, category, button, requirements, children}: Props) {
+export default function ChallengeLab(props: Props) {
+  const user = useAccount()
+  if (user === undefined) return <p className="p-8">Restoring session…</p>
+  const owner = user?.id ?? ""
+  return <Workspace key={owner + props.lab.storage} {...props} owner={owner}/>
+}
+
+async function readReports(owner: string, labId: string): Promise<Report[]> {
+  if (!supabase) throw new Error("No connection")
+  const { data, error } = await supabase.from("bug_reports")
+    .select("rule,actual,title,steps,severity,priority").eq("user_id", owner)
+    .eq("challenge_id",labId).not("verified_at","is",null).order("created_at")
+  if (error) throw error
+  return data as Report[]
+}
+
+function Workspace({owner, difficulty = "Easy", points = 20, bonus = 0, resetCart, lab, title, category, button, requirements, children}: Props & { owner: string }) {
   const { rules, storage: key } = lab
   const total = lab.defects.length
   const score = (n: number) => n * points + (n === total ? bonus : 0)
-  const [reports, setReports] = useState(() => loadReports(lab))
+  const labId = key.split(".")[1] ?? ""
+  const [reports, setReports] = useState<Report[]>(() => owner ? [] : loadReports(lab))
+  const [loading, setLoading] = useState(!!owner)
+  const [failed, setFailed] = useState(false)
+  const [saving, setSaving] = useState(false)
+  const [facts, setFacts] = useState<Record<string,unknown>>({})
+  useEffect(() => {
+    if (!owner) return
+    let live = true
+    readReports(owner,labId).then(rows => {
+      if (live) setReports(rows)
+    }).catch(() => {
+      if (live) setFailed(true)
+    }).finally(() => {
+      if (live) setLoading(false)
+    })
+    return () => { live = false }
+  },[owner,labId])
   const [run, setRun] = useState<Run | null>(null)
   const [feedback, setFeedback] = useState("")
   const [temporary, setTemporary] = useState(false)
@@ -38,13 +74,15 @@ export default function ChallengeLab({difficulty = "Easy", points = 20, bonus = 
   function test(event: SyntheticEvent<HTMLFormElement>) {
     event.preventDefault()
     const data = new FormData(event.currentTarget)
+    setFacts(evidence(labId,data))
     setRun(lab.simulate(data))
     setFeedback("")
   }
 
-  function submit(event: SyntheticEvent<HTMLFormElement>) {
+  async function submit(event: SyntheticEvent<HTMLFormElement>) {
     event.preventDefault()
-    if (!run) return
+    if (!run || saving || loading || failed) return
+    const form = event.currentTarget
     const data = new FormData(event.currentTarget)
     const read = (name: string) => String(data.get(name) ?? "").trim()
     const title = read("title")
@@ -53,6 +91,35 @@ export default function ChallengeLab({difficulty = "Easy", points = 20, bonus = 
     const issue = assess(lab, run, read("expected"), reports)
     if (issue) return setFeedback(issue)
     const next = [...reports, { ...run, title, steps, severity: read("severity"), priority: read("priority") }]
+    if (owner) {
+      if (!supabase) return setFeedback("Check your Supabase configuration.")
+      setSaving(true)
+      setFeedback("Saving report…")
+      try {
+        const {data: added, error} = await supabase.rpc("qa_submit", {
+          p_account: owner, p_lab: labId, p_expected: read("expected"), p_evidence: facts,
+          p_actual: run.actual, p_title: title, p_steps: steps,
+          p_severity: read("severity"), p_priority: read("priority").slice(0,2),
+        })
+        if (error) {
+          setFeedback("Save failed (" + error.code + "). Check your session and Step 16 SQL, then retry.")
+          return
+        }
+        const rows = await readReports(owner,labId)
+        setReports(rows)
+        if (!rows.some(row => row.rule === run.rule)) {
+          setFeedback("No confirmed report returned. Check your session or an existing pending report.")
+          return
+        }
+        setFeedback(added ? "Saved to your account · " + score(rows.length) + " XP in this challenge." : "Already reported. No extra XP.")
+        form.reset()
+      } catch {
+        setFeedback("Could not confirm the save. Retry when online. Duplicate submissions earn no extra XP.")
+      } finally {
+        setSaving(false)
+      }
+      return
+    }
     setReports(next)
     try {
       localStorage.setItem(key, JSON.stringify(next))
@@ -67,12 +134,15 @@ export default function ChallengeLab({difficulty = "Easy", points = 20, bonus = 
   return (
     <main className="mx-auto max-w-6xl space-y-7 px-5 py-10 text-white">
       <Link className="text-sm text-violet-300" to="/challenges">← Back to Challenges</Link>
+      {loading && <p role="status">Loading saved reports…</p>}
+      {failed && <p role="alert">Unable to load reports. Check your connection and refresh.</p>}
+      <p className="text-sm text-violet-300">{owner ? "Account practice · Reports saved to Supabase" : "Guest practice · Shared on this browser only"}</p>
       <header className="flex flex-wrap items-end justify-between gap-5">
         <div>
           <p className="mb-2 text-sm text-emerald-400">{difficulty} · {category}</p>
           <h1 className="font-heading text-4xl font-bold">{title}</h1>
         </div>
-        <div className="w-full sm:w-64">
+        <div className={loading || failed ? "hidden" : "w-full sm:w-64"}>
           <div className="flex justify-between text-sm">
             <span>{reports.length} of {total} bugs</span>
             <strong className="text-amber-300">{score(reports.length)} / {score(total)} XP</strong>
@@ -88,6 +158,7 @@ export default function ChallengeLab({difficulty = "Easy", points = 20, bonus = 
           </ul>
           <p className="mt-4 text-sm text-zinc-400">Change one input at a time to isolate each defect.</p>
         </section>
+        <fieldset disabled={saving} className="min-w-0">
         <form className={panel + " space-y-4"} onSubmit={test} onChange={clearRun} onReset={() => { clearRun(); resetCart?.() }}
           onClickCapture={event => {
             if (resetCart && event.target instanceof Element && event.target.closest('button[type="button"]')) clearRun()
@@ -101,12 +172,13 @@ export default function ChallengeLab({difficulty = "Easy", points = 20, bonus = 
           </div>
           <p role="status" className="text-violet-300">{run?.actual}</p>
         </form>
+        </fieldset>
       </div>
       <section className={panel}>
         <h2 className="text-xl font-semibold">03 · Report a bug</h2>
-        <p className="my-3 text-sm text-zinc-400">Reports stay in this browser. Keep passwords and personal data out of your notes.</p>
+        <p className="my-3 text-sm text-zinc-400">Keep passwords and personal data out of reports and coupon codes. Use demo values only.</p>
         <form onSubmit={submit}>
-          <fieldset disabled={!run} className="grid min-w-0 gap-5 text-sm disabled:opacity-60 sm:grid-cols-2">
+          <fieldset disabled={!run || saving || loading || failed} className="grid min-w-0 gap-5 text-sm disabled:opacity-60 sm:grid-cols-2">
             <label className="sm:col-span-2">Defect title
               <input required name="title" maxLength={120} className={field} placeholder="What went wrong?"/>
             </label>

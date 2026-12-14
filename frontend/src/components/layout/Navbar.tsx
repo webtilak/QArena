@@ -4,7 +4,6 @@ import {
   Bug,
   Menu,
   X,
-  ArrowUpRight,
 } from "lucide-react"
 
 import { Link, NavLink } from "react-router-dom"
@@ -13,6 +12,8 @@ import {
   motion,
   AnimatePresence,
 } from "motion/react"
+
+import AccountLinks from "./AccountLinks"
 
 const navLinks = [
   {
@@ -120,32 +121,8 @@ function Navbar() {
         </div>
 
         {/* Authentication buttons */}
-
         <div className="hidden items-center gap-5 lg:flex">
-
-          <Link
-            to="/login"
-            className="text-sm font-medium text-zinc-300
-            transition hover:text-white"
-          >
-            Log in
-          </Link>
-
-          <Link
-            to="/register"
-            className="flex items-center gap-2
-            rounded-xl bg-violet-600 px-5 py-2.5
-            text-sm font-semibold text-white
-            shadow-lg shadow-violet-600/20
-            transition-all duration-300
-            hover:-translate-y-0.5
-            hover:bg-violet-500"
-          >
-            Get Started
-
-            <ArrowUpRight size={17} />
-          </Link>
-
+          <AccountLinks />
         </div>
 
         {/* Mobile menu button */}
@@ -218,23 +195,7 @@ function Navbar() {
 
               ))}
 
-              <Link
-                to="/login"
-                onClick={() => setIsOpen(false)}
-                className="rounded-xl border
-                border-white/10 py-3 text-center"
-              >
-                Log in
-              </Link>
-
-              <Link
-                to="/register"
-                onClick={() => setIsOpen(false)}
-                className="rounded-xl bg-violet-600
-                py-3 text-center font-semibold"
-              >
-                Get Started
-              </Link>
+              <AccountLinks close={() => setIsOpen(false)} />
 
             </div>
 
