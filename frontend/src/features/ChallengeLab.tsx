@@ -9,6 +9,10 @@ const field = "mt-2 block w-full rounded-xl border border-white/15 bg-[#09090c] 
 const action = "rounded-xl bg-violet-600 px-5 py-3 font-semibold hover:bg-violet-500 disabled:opacity-40"
 
 type Props = {
+  difficulty?: string
+  points?: number
+  bonus?: number
+  resetCart?: () => void
   lab: Lab
   title: string
   category: string
@@ -17,8 +21,10 @@ type Props = {
   children: ReactNode
 }
 
-export default function ChallengeLab({lab, title, category, button, requirements, children}: Props) {
+export default function ChallengeLab({difficulty = "Easy", points = 20, bonus = 0, resetCart, lab, title, category, button, requirements, children}: Props) {
   const { rules, storage: key } = lab
+  const total = lab.defects.length
+  const score = (n: number) => n * points + (n === total ? bonus : 0)
   const [reports, setReports] = useState(() => loadReports(lab))
   const [run, setRun] = useState<Run | null>(null)
   const [feedback, setFeedback] = useState("")
@@ -54,7 +60,7 @@ export default function ChallengeLab({lab, title, category, button, requirements
     } catch {
       setTemporary(true)
     }
-    setFeedback(next.length === 5 ? "All five defects found! 100 XP earned." : "Defect confirmed. +20 XP")
+    setFeedback(next.length === total ? `All defects found! ${score(total)} XP earned.` : `Defect confirmed. +${points} XP`)
     event.currentTarget.reset()
   }
 
@@ -63,15 +69,15 @@ export default function ChallengeLab({lab, title, category, button, requirements
       <Link className="text-sm text-violet-300" to="/challenges">← Back to Challenges</Link>
       <header className="flex flex-wrap items-end justify-between gap-5">
         <div>
-          <p className="mb-2 text-sm text-emerald-400">Easy · {category}</p>
+          <p className="mb-2 text-sm text-emerald-400">{difficulty} · {category}</p>
           <h1 className="font-heading text-4xl font-bold">{title}</h1>
         </div>
         <div className="w-full sm:w-64">
           <div className="flex justify-between text-sm">
-            <span>{reports.length} of 5 bugs</span>
-            <strong className="text-amber-300">{reports.length * 20} / 100 XP</strong>
+            <span>{reports.length} of {total} bugs</span>
+            <strong className="text-amber-300">{score(reports.length)} / {score(total)} XP</strong>
           </div>
-          <progress aria-label="Defects found" className="mt-2 h-2 w-full accent-violet-500" max={5} value={reports.length}/>
+          <progress aria-label="Defects found" className="mt-2 h-2 w-full accent-violet-500" max={total} value={reports.length}/>
         </div>
       </header>
       <div className="grid gap-5 md:grid-cols-2">
@@ -82,7 +88,10 @@ export default function ChallengeLab({lab, title, category, button, requirements
           </ul>
           <p className="mt-4 text-sm text-zinc-400">Change one input at a time to isolate each defect.</p>
         </section>
-        <form className={panel + " space-y-4"} onSubmit={test} onChange={clearRun} onReset={clearRun} autoComplete="off">
+        <form className={panel + " space-y-4"} onSubmit={test} onChange={clearRun} onReset={() => { clearRun(); resetCart?.() }}
+          onClickCapture={event => {
+            if (resetCart && event.target instanceof Element && event.target.closest('button[type="button"]')) clearRun()
+          }} autoComplete="off">
           <h2 className="text-xl font-semibold">02 · Practice application</h2>
           <p className="text-sm text-zinc-400">Use dummy data only. This is a simulation.</p>
           {children}

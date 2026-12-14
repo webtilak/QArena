@@ -6,6 +6,9 @@ import Challenges from "@/pages/Challenges"
 import LoginChallenge from "@/pages/LoginChallenge"
 import RegistrationChallenge from "@/pages/RegistrationChallenge"
 import CalculatorChallenge from "@/pages/CalculatorChallenge"
+import CartChallenge from "@/pages/CartChallenge"
+import ExamChallenge from "@/pages/ExamChallenge"
+
 
 function ComingSoon({ title }: { title: string }) {
   return (
@@ -58,6 +61,16 @@ function App() {
       <Route
         path="/challenges/calculator"
         element={<CalculatorChallenge />}
+      />
+
+      <Route
+        path="/challenges/cart"
+        element={<CartChallenge />}
+      />
+
+      <Route
+        path="/challenges/exam"
+        element={<ExamChallenge />}
       />
 
         <Route
