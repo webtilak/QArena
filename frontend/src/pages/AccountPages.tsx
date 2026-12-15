@@ -1,3 +1,4 @@
+import Analytics from "../features/Analytics"
 import { useEffect, useState, type ReactNode, type SyntheticEvent } from "react"
 import { Link, Navigate, useLocation } from "react-router-dom"
 import { Bug, Eye, EyeOff } from "lucide-react"
@@ -142,18 +143,11 @@ function Profile({ id, name, email }: { id: string; name: string; email: string 
       if (result?.error) setLogoutError(true)
     } catch { setLogoutError(true) }
   }
-  return <Panel title="Your dashboard">
-    <div className="wrap-anywhere">
-      <p className="text-xl font-semibold">{profile || name}</p>
-      <p className="text-zinc-400">{email}</p>
-    </div>
-    <div role="status" className="text-sm text-violet-200">{problem || (profile ? "Profile connected" : "Loading profile…")}</div>
+  return <Analytics id={id} name={profile || name} email={email} logout={logout}>
+    <div role="status" className="text-sm text-violet-200">{problem || (profile ? "" : "Loading profile…")}</div>
     {problem && <button onClick={() => { setProblem(""); setRetry(n => n + 1) }}>Retry profile</button>}
-    <p className="text-sm text-zinc-400">Practice XP and reports still belong to this browser. Other users of this browser profile can see them.</p>
-    <Link to="/challenges" className={button+" block text-center"}>Explore challenges</Link>
-    <button className="w-full text-sm text-zinc-300" onClick={logout}>Log out on this device</button>
     {logoutError && <p role="alert">Could not log out. Please retry.</p>}
-  </Panel>
+  </Analytics>
 }
 
 export default function AccountPages() {

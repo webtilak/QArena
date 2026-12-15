@@ -10,6 +10,7 @@ import CartChallenge from "@/pages/CartChallenge"
 import ExamChallenge from "@/pages/ExamChallenge"
 import DatabaseCheck from "@/pages/DatabaseCheck"
 import AccountPages from "@/pages/AccountPages"
+import Leaderboard from "@/pages/Leaderboard"
 
 
 function ComingSoon({ title }: { title: string }) {
@@ -83,9 +84,9 @@ function App() {
         element={<ExamChallenge />}
       />
 
-        <Route
+       <Route
           path="/leaderboard"
-          element={<ComingSoon title="Leaderboard" />}
+          element={<Leaderboard />}
         />
 
        <Route
