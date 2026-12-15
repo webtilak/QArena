@@ -11,6 +11,7 @@ import ExamChallenge from "@/pages/ExamChallenge"
 import DatabaseCheck from "@/pages/DatabaseCheck"
 import AccountPages from "@/pages/AccountPages"
 import Leaderboard from "@/pages/Leaderboard"
+import Profile from "@/pages/Profile"
 
 
 function ComingSoon({ title }: { title: string }) {
@@ -102,6 +103,11 @@ function App() {
         <Route
           path="/dashboard"
           element={<AccountPages />}
+        />
+
+        <Route
+          path="/profile"
+          element={<Profile />}
         />
 
         <Route

@@ -1,0 +1,25 @@
+# Dependencies
+node_modules/
+
+# Build files
+dist/
+target/
+
+# Environment variables
+.env
+.env.*
+!.env.example
+
+# Private configuration
+Supabase.txt
+
+# Automation reports
+allure-results/
+allure-report/
+test-output/
+
+# Logs
+*.log
+
+# IDE files
+.idea/

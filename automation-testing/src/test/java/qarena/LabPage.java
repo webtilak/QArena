@@ -1,0 +1,32 @@
+package qarena;
+
+import com.microsoft.playwright.*;
+import com.microsoft.playwright.options.AriaRole;
+
+final class LabPage {
+    private final Page page;
+    LabPage(Page page) { this.page = page; }
+
+    void open(String slug) { page.navigate("/challenges/" + slug); }
+    Locator field(String name) { return page.locator("[name='" + name + "']"); }
+    Locator result() { return page.locator("form [role=status]"); }
+    Locator count() { return page.locator("progress[aria-label='Defects found']"); }
+    Locator feedback() { return page.locator("section:has([name=steps]) > p[role=status]"); }
+    void click(String label) {
+        page.getByRole(AriaRole.BUTTON, new Page.GetByRoleOptions().setName(label).setExact(true)).click();
+    }
+    void subtract() {
+        field("left").fill("5");
+        field("right").fill("10");
+        page.locator("input[aria-label='Subtract'] + span").click();
+        click("Calculate");
+    }
+    void reportDifference() {
+        field("title").fill("Subtraction drops the negative sign");
+        field("severity").selectOption("High");
+        field("priority").selectOption("P2 · High");
+        field("steps").fill("Enter 5 and 10, choose Subtract and click Calculate. Expected 5 - 10 = -5 but got 5.");
+        field("expected").selectOption("difference");
+        click("Submit report");
+    }
+}

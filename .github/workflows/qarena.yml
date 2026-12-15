@@ -1,0 +1,46 @@
+name: QArena guest tests
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  practice:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: [chromium, firefox, webkit]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+          cache: maven
+      - run: npm ci
+        working-directory: frontend
+      - name: Install browser
+        working-directory: automation-testing
+        run: mvn -B test-compile exec:java "-Dexec.args=install --with-deps ${{ matrix.browser }}"
+      - name: Start QArena and run tests
+        run: |
+          npm --prefix frontend run dev -- --host localhost --port 5173 --strictPort > vite.log 2>&1 &
+          curl --retry 20 --retry-delay 1 --retry-connrefused -fsS http://localhost:5173/ -o /dev/null || { cat vite.log; exit 1; }
+          mvn -B -f automation-testing/pom.xml test -Dbrowser=${{ matrix.browser }}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: results-${{ matrix.browser }}
+          retention-days: 7
+          path: |
+            automation-testing/target/surefire-reports
+            automation-testing/target/screenshots
+            automation-testing/target/allure-results
