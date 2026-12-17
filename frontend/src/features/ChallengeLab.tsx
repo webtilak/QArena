@@ -177,6 +177,11 @@ function Workspace({owner, difficulty = "Easy", points = 20, bonus = 0, resetCar
       <section className={panel}>
         <h2 className="text-xl font-semibold">03 · Report a bug</h2>
         <p className="my-3 text-sm text-zinc-400">Keep passwords and personal data out of reports and coupon codes. Use demo values only.</p>
+        {!run && !loading && !failed && (
+          <p className="mb-4 rounded-xl bg-violet-500/10 p-3 text-sm text-violet-200">
+            Select <strong>{button}</strong> in the practice application above to unlock this form.
+          </p>
+        )}
         <form onSubmit={submit}>
           <fieldset disabled={!run || saving || loading || failed} className="grid min-w-0 gap-5 text-sm disabled:opacity-60 sm:grid-cols-2">
             <label className="sm:col-span-2">Defect title

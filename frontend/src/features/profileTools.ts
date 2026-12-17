@@ -20,7 +20,7 @@ export function cleanLink(value: string, kind: "github" | "linkedin") {
   const pattern = kind === "github" ? /^https:\/\/(?:www\.)?github\.com\/([a-z0-9-]{1,39})\/?$/i
     : /^https:\/\/(?:www\.)?linkedin\.com\/in\/([a-z0-9_-]{1,100})\/?$/i
   const match = pattern.exec(v)
-  if (!match) throw new Error(kind === "github" ? "Use https://github.com/username" : "Use https://www.linkedin.com/in/username")
+  if (!match) throw new Error(kind === "github" ? "Enter a GitHub profile URL like https://github.com/username. Remove any repository name." : "Use https://www.linkedin.com/in/username")
   return (kind==="github" ? "https://github.com/" : "https://www.linkedin.com/in/") + match[1]
 }
 

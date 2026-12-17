@@ -1,4 +1,5 @@
-import { Routes, Route, Link } from "react-router-dom"
+import { useLayoutEffect } from "react"
+import { Routes, Route, Link, useLocation, useNavigationType } from "react-router-dom"
 
 import Navbar from "@/components/layout/Navbar"
 import Home from "@/pages/Home"
@@ -38,6 +39,16 @@ function ComingSoon({ title }: { title: string }) {
 }
 
 function App() {
+  const { pathname, hash } = useLocation()
+  const navigation = useNavigationType()
+
+  useLayoutEffect(() => {
+    // Leave history restoration and anchor links to the browser.
+    if (navigation !== "POP" && !hash) {
+      window.scrollTo({ top: 0, behavior: "instant" })
+    }
+  }, [pathname, hash, navigation])
+
   return (
     <div className="min-h-screen bg-arena-background text-white">
 

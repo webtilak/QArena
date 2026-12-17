@@ -99,7 +99,7 @@ function Standings({ account }: { account: string }) {
       <section className={box}>
         <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
           <h2 className="text-lg font-semibold">Standings · {data.rows.length}</h2>
-          <input type="search" aria-label="Search aliases" placeholder="Search aliases" value={search} className={input}
+          <input type="search" aria-label="Search aliases" placeholder="Search aliases" value={search} className={input+" w-full sm:w-auto"}
             onChange={e=>{setSearch(e.target.value);setPage(1)}}/>
         </div>
         <table className="w-full text-left text-sm tabular-nums">

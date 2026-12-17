@@ -120,7 +120,10 @@ function Editor({data,id,email}:{data:Summary;id:string;email:string}) {
           <label className="block">Display name<input required maxLength={60} value={draft.display_name} className={field} onChange={e=>edit("display_name",e.target.value)}/></label>
           <label className="block">Bio · {draft.bio.length}/240<textarea rows={3} maxLength={240} value={draft.bio} className={field} onChange={e=>edit("bio",e.target.value)}/></label>
           {(["github","linkedin"] as const).map(k=><label className="block" key={k}>{k==="github"?"GitHub":"LinkedIn"}
-            <input type="url" className={field} placeholder={k==="github"?"https://github.com/username":"https://www.linkedin.com/in/username"} value={draft[k]} onChange={e=>edit(k,e.target.value)}/>
+            <input type="url" aria-describedby={k==="github" ? "github-help" : undefined} className={field} placeholder={k==="github"?"https://github.com/username":"https://www.linkedin.com/in/username"} value={draft[k]} onChange={e=>edit(k,e.target.value)}/>
+            {k==="github" && <span id="github-help" className="mt-2 block text-sm text-zinc-300">
+              Enter your GitHub profile URL only. Repository links cannot be saved.
+            </span>}
             {saved[k] && <a className="mt-2 inline-block text-xs text-violet-300" href={saved[k]} target="_blank" rel="noopener noreferrer">Open saved profile ↗</a>}
           </label>)}
           <div className="flex flex-wrap gap-3"><button className={button+" bg-violet-600 font-semibold"}>{busy?"Working…":"Save changes"}</button>

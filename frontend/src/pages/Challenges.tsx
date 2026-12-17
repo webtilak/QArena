@@ -62,7 +62,7 @@ function Challenges() {
         justify-between gap-5 lg:flex-row"
       >
 
-        <div className="flex flex-wrap gap-3">
+        <div className="difficulty-filters flex flex-wrap gap-3">
 
           {filters.map((item) => (
 
@@ -113,9 +113,9 @@ function Challenges() {
 
       <p
         aria-live="polite"
-        className="mb-5 text-sm text-zinc-500"
+        className="mb-5 text-sm text-zinc-300"
       >
-        {filteredChallenges.length} challenges found
+        {filteredChallenges.length} {filteredChallenges.length === 1 ? "challenge" : "challenges"} found
       </p>
 
       <div
