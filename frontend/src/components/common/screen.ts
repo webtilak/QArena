@@ -59,10 +59,17 @@ export function appMounted() {
   sync()
 }
 
-export function beginRead(node: HTMLElement) {
+export function beginRead(node: HTMLElement, leaderboard = false) {
   node.hidden = true
   pending.add(node)
   sync()
+  if (overlay && !overlay.hidden) {
+    const message = document.getElementById("qa-screen-message")
+    if (message) message.textContent = leaderboard ? "Loading leaderboard…" : "Loading QArena…"
+    if (leaderboard && !reduce.matches) {
+      earliestHide = Math.max(earliestHide, performance.now() + 850)
+    }
+  }
   return () => {
     pending.delete(node)
     sync()
