@@ -1,15 +1,11 @@
-import { motion } from "motion/react"
+import "./challenge-depth.css"
+import { labModels } from "./labModels"
 
 import {
   Bug,
   ArrowRight,
   Trophy,
   Lock,
-  LogIn,
-  UserPlus,
-  Calculator,
-  ShoppingCart,
-  GraduationCap,
 } from "lucide-react"
 
 import { Link } from "react-router-dom"
@@ -26,23 +22,13 @@ const difficultyStyles = {
   Hard: "bg-red-500/10 text-red-400",
 }
 
-const icons = [
-  LogIn,
-  UserPlus,
-  Calculator,
-  ShoppingCart,
-  GraduationCap,
-]
-
 function ChallengeCard({ challenge }: Props) {
 
-  const Icon = icons[challenge.id - 1] ?? Bug
+  const model = labModels[challenge.id]
 
   return (
-    <motion.article
-      whileHover={{ y: -6 }}
-      transition={{ duration: 0.25 }}
-      className="group flex flex-col rounded-2xl
+    <article
+      className="arena-depth group flex flex-col rounded-2xl
       border border-white/10 bg-[#111114]
       p-6 transition-colors duration-300
       hover:border-violet-500/50"
@@ -52,11 +38,8 @@ function ChallengeCard({ challenge }: Props) {
 
       <div className="flex items-center justify-between">
 
-        <div
-          className="rounded-xl bg-violet-500/10
-          p-3 text-violet-400"
-        >
-          <Icon size={26} />
+        <div className="arena-tile" aria-hidden="true">
+          {model ? <img src={model} width="108" height="108" alt="" loading="lazy" /> : <Bug size={36} />}
         </div>
 
         <span
@@ -71,7 +54,7 @@ function ChallengeCard({ challenge }: Props) {
 
       {/* Challenge information */}
 
-      <div className="mt-6 flex-1">
+      <div className="mt-3 flex-1">
 
         <p className="text-xs text-violet-400">
           {challenge.category}
@@ -124,9 +107,8 @@ function ChallengeCard({ challenge }: Props) {
           to={challenge.path}
           className="mt-6 flex items-center
           justify-center gap-2 rounded-xl
-          bg-violet-600 py-3 text-sm
-          font-semibold text-white transition
-          hover:bg-violet-500"
+          arena-start py-3 text-sm
+          font-semibold transition"
         >
           Start Challenge
 
@@ -148,7 +130,7 @@ function ChallengeCard({ challenge }: Props) {
 
       )}
 
-    </motion.article>
+    </article>
   )
 }
 

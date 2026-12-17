@@ -1,0 +1,93 @@
+.qa-tour { display:inline-flex; gap:.65rem; align-items:center; min-height:44px; margin-top:1.4rem; color:#cbb8ff; font-size:.9rem; }
+.qa-tour span { display:grid; place-items:center; width:26px; aspect-ratio:1; border:1px solid #ffffff35; border-radius:50%; }
+.qa-tour:hover { color:white; }
+.qa-key {
+  display:grid; place-items:center; width:11%; aspect-ratio:1; border:1px solid #c6b4ff70;
+  background:linear-gradient(135deg,#473676,#181329); color:#e4daff;
+  box-shadow:inset 2px 2px 3px #ffffff24,0 3px #614e94,0 6px #2c204c,0 14px 30px #03000c88;
+  border-radius:26%; font:700 clamp(.9rem,1.6vw,1.45rem)/1 monospace;
+}
+.qa-code-key { left:4%; top:33%; transform:rotate(-14deg) rotateY(20deg); }
+.qa-pass-key { right:5%; top:55%; transform:rotate(14deg) rotateY(-15deg); color:#69f3e0; font-size:clamp(1rem,2.3vw,2rem); }
+.qa-trail {
+  background:linear-gradient(180deg,#0f0d19,#09090e);
+  color:#f7f6ff; padding:clamp(3rem,7vw,6rem) 1.5rem; border-top:1px solid #292339;
+  --travel:0px; --turn:0deg; --phase:0;
+}
+.trail-heading { text-align:center; }
+.trail-heading p,.trail-step small { display:block; color:#bea4ff; font:600 .8rem/1.6 ui-monospace,monospace; text-transform:uppercase; letter-spacing:.14em; }
+.trail-heading h2,.trail-step h3 { font-family:"Space Grotesk Variable",system-ui,sans-serif; line-height:1.1; letter-spacing:-.045em; font-weight:700; }
+.trail-heading h2 { margin:.85rem auto 0; font-size:clamp(2.15rem,4.1vw,3.6rem); }
+.trail-heading h2 span { color:#bda1ff; }
+.trail-grid { max-width:72rem; display:grid; grid-template-columns:1.15fr 1fr; align-items:start; gap:6%; margin:2.5rem auto 0; }
+.trail-scene {
+  position:sticky; top:calc(50vh + 42px - min(32vh, 21vw, 17rem));
+  width:min(64vh,42vw,34rem); aspect-ratio:1; justify-self:center;
+  isolation:isolate; pointer-events:none;
+}
+.trail-scene > div,.trail-scene::before,.trail-wheel i,.trail-spark i,.trail-models img { position:absolute; }
+.trail-scene::before {
+  content:""; inset:0; background:radial-gradient(#ded1ff50 .9px,transparent 1.1px) 0 0 / 19px 19px;
+  mask-image:radial-gradient(closest-side,#000,transparent);
+}
+.trail-halo {
+  inset:9%; border-radius:50%; background:radial-gradient(#904dff52,transparent 72%);
+  box-shadow:0 0 80px #7c3aed1a,inset 0 0 55px #693ac32b; border:1px solid #936ef046;
+}
+.trail-wheel { inset:4%; border:1px dashed #b49cff56; border-radius:50%; }
+.trail-wheel i,.trail-spark i { border-radius:50%; aspect-ratio:1; width:5%; background:radial-gradient(circle at 33% 23%,white,#a282ff 32%,#3b2097 62%,#17092c); }
+.trail-wheel i:first-child { top:12%; left:12%; }
+.trail-wheel i:last-child { bottom:12%; right:12%; }
+.trail-spark { inset:0; }
+.trail-spark i:first-child { width:7%; top:42%; right:7%; background:radial-gradient(circle at 35% 22%,#fff,#62f0dd 22%,#185f72 65%,#12132d); }
+.trail-spark i:last-child { left:11%; bottom:30%; width:3.5%; }
+.trail-models { inset:10%; }
+.trail-models img { inset:0; width:100%; height:100%; opacity:0; transform:scale(.84) rotate(-9deg); }
+.qa-trail:not([data-step]) .trail-models img:first-child,
+.qa-trail[data-step="0"] .trail-models img:first-child,
+.qa-trail[data-step="1"] .trail-models img:nth-child(2),
+.qa-trail[data-step="2"] .trail-models img:last-child { opacity:1; transform:none; }
+.trail-list { position:relative; }
+.trail-list::before,.trail-list::after { position:absolute; content:""; left:0; top:16.66%; bottom:16.66%; width:2px; background:#332a46; }
+.trail-list::after { background:#a679ff; transform-origin:top; transform:scaleY(var(--phase)); }
+.trail-step {
+  position:relative; display:flex; flex-direction:column; align-items:flex-start; justify-content:center;
+  min-height:clamp(29rem,68vh,41rem); padding:2rem 0 2rem clamp(2rem,4vw,4rem);
+}
+.trail-step::before { position:absolute; top:calc(50% - 6px); left:-5px; content:""; width:12px; height:12px; background:#3c2c5a; border-radius:50%; z-index:1; box-shadow:0 0 0 5px #12101e; }
+.qa-trail[data-step="0"] .trail-step:first-child::before,
+.qa-trail[data-step="1"] .trail-step:nth-child(2)::before,
+.qa-trail[data-step="2"] .trail-step:last-child::before { background:#d4bdff; box-shadow:0 0 0 6px #703aea,0 0 30px 7px #7941eb66; }
+.trail-step > img { display:none; }
+.trail-step h3 { margin:.9rem 0; font-size:clamp(1.8rem,3vw,2.75rem); }
+.trail-step p { color:#bcb9cd; line-height:1.7; margin:0; }
+.trail-try,.trail-note { width:100%; background:#191624; border-radius:18px; border:1px solid #39314f; padding:1.2rem; margin-top:1.45rem; }
+.trail-options { display:flex; gap:.55rem; margin:.9rem 0 .6rem; }
+.trail-options button { flex:1; color:#e4dcf9; background:#100e19; border:1px solid #463c5f; border-radius:10px; min-height:44px; }
+.trail-options button:hover,.trail-options button[aria-pressed=true] { border-color:#c1a8ff; background:#3a2568; }
+.trail-try [role=status] { font-size:.85rem; color:#c6b3f7; min-height:2.8em; }
+.trail-note p { font-size:.93rem; margin:.65rem 0; }
+.trail-note div { display:flex; flex-wrap:wrap; gap:.6rem 1.4rem; font-size:.875rem; border-top:1px solid #ffffff19; padding-top:.875rem; }
+.trail-note b { color:#74eedb; }
+.trail-note span+span b { color:#ffab9f; }
+.trail-step a { display:inline-flex; gap:.9rem; align-items:center; margin-top:1.5rem; border-radius:12px; padding:.95rem 1.3rem; background:#7434e8; color:white; font-weight:600; }
+.trail-step a:hover { background:#6126ce; }
+@media (prefers-reduced-motion:no-preference) {
+  .qa-code-key { translate:0 calc(var(--drift,0px) * -.62); }
+  .qa-pass-key { translate:0 calc(var(--drift,0px) * .79); }
+  .trail-scene::before { translate:0 var(--travel); }
+  .trail-wheel { rotate:var(--turn); }
+  .trail-models { translate:0 calc(var(--travel) * -.39); }
+  .trail-models img { transition:opacity .32s,transform .46s; }
+  .trail-spark { translate:0 calc(var(--travel) * -.88); }
+}
+@media (max-width:849.99px), (max-height:599.99px), (prefers-reduced-motion:reduce) {
+  .trail-grid { display:block; max-width:35rem; margin-top:1rem; }
+  .trail-scene,.trail-list::before,.trail-list::after,.trail-step::before { display:none; }
+  .trail-step { padding:2rem 0; min-height:0; }
+  .trail-step + .trail-step { border-top:1px solid #342940; }
+  .trail-step > img { display:block; width:min(52vw,13rem); align-self:center; margin-bottom:1rem; background:radial-gradient(#713bea38,transparent 70%); }
+}
+@media (max-width:849.99px) and (prefers-reduced-motion:no-preference) {
+  .trail-step > img { translate:0 calc(var(--travel) * -.42); }
+}

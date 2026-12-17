@@ -1,0 +1,44 @@
+.arena-depth {
+  position:relative;
+  background-image: radial-gradient(ellipse at 0 0, #a476ff12, transparent 56%);
+  box-shadow:0 5px 0 #0a0710, 0 6px 0 #362553;
+}
+.arena-tile {
+  display:grid;
+  place-items:center;
+  position:relative;
+  width:108px;
+  height:108px;
+  color:#b397ff;
+  perspective:480px;
+}
+.arena-tile::before {
+  content:"";
+  position:absolute;
+  inset:75% 6% 2%;
+  background: radial-gradient(ellipse,#150c22 12%,#985fff26 72%);
+  border:1px solid #b290ff53;
+  border-radius:50%;
+  box-shadow:0 4px #130f20,0 5px #bc96ff44;
+}
+.arena-tile img { position:relative; transform:translateY(-7px); }
+.arena-start { color:#d3bfff; border:1px solid #61459e; background:#26194a; }
+.arena-start:hover { color:#ffffff; background:#7337da; }
+@media (hover:hover) and (pointer:fine) and (prefers-reduced-motion:no-preference) {
+  .arena-depth,.arena-tile img { transition:transform .32s ease, border-color .32s ease; }
+  .arena-depth:is(:hover,:focus-within) { transform:perspective(1050px) translateY(-4px) rotateX(1.4deg); border-color:#906eed; }
+  .arena-depth:is(:hover,:focus-within) .arena-tile img { transform:translate3d(0,-13px,17px) rotateY(-13deg) rotateZ(5deg); }
+}
+@keyframes qa-lab-drift {
+  from { translate: 0 5px; }
+  to { translate: 0 -9px; }
+}
+@supports (animation-timeline: view()) {
+  @media (prefers-reduced-motion: no-preference) {
+    .arena-tile img {
+      animation: qa-lab-drift linear both;
+      animation-timeline: view();
+      animation-range: entry 0% exit 100%;
+    }
+  }
+}
