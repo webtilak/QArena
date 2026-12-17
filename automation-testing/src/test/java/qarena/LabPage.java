@@ -7,7 +7,11 @@ final class LabPage {
     private final Page page;
     LabPage(Page page) { this.page = page; }
 
-    void open(String slug) { page.navigate("/challenges/" + slug); }
+    void open(String slug) {
+        page.navigate("/challenges/" + slug);
+        // Wait for the practice form to become interactive before filling fields.
+        page.locator("#qa-screen[hidden] ~ #root:not([inert]) main form").first().waitFor();
+    }
     Locator field(String name) { return page.locator("[name='" + name + "']"); }
     Locator result() { return page.locator("form [role=status]"); }
     Locator count() { return page.locator("progress[aria-label='Defects found']"); }
