@@ -1,3 +1,4 @@
+import Loading from "@/components/common/Loading"
 import { useAccount } from "./useAccount"
 import { supabase } from "../lib/supabase"
 import { evidence } from "./evidence"
@@ -26,7 +27,7 @@ type Props = {
 
 export default function ChallengeLab(props: Props) {
   const user = useAccount()
-  if (user === undefined) return <p className="p-8">Restoring session…</p>
+  if (user === undefined) return <p className="p-8" role="status"><Loading label="Restoring session…" block /></p>
   const owner = user?.id ?? ""
   return <Workspace key={owner + props.lab.storage} {...props} owner={owner}/>
 }
@@ -134,7 +135,7 @@ function Workspace({owner, difficulty = "Easy", points = 20, bonus = 0, resetCar
   return (
     <main className="mx-auto max-w-6xl space-y-7 px-5 py-10 text-white">
       <Link className="text-sm text-violet-300" to="/challenges">← Back to Challenges</Link>
-      {loading && <p role="status">Loading saved reports…</p>}
+      {loading && <p role="status"><Loading label="Loading saved reports…" block /></p>}
       {failed && <p role="alert">Unable to load reports. Check your connection and refresh.</p>}
       <p className="text-sm text-violet-300">{owner ? "Account practice · Reports saved to Supabase" : "Guest practice · Shared on this browser only"}</p>
       <header className="flex flex-wrap items-end justify-between gap-5">
@@ -214,7 +215,7 @@ function Workspace({owner, difficulty = "Easy", points = 20, bonus = 0, resetCar
             <button className={action + " justify-self-start"}>Submit report</button>
           </fieldset>
         </form>
-        <p role="status" className="mt-4 text-violet-300">{feedback}</p>
+        <p role="status" className="mt-4 text-violet-300">{saving ? <Loading label="Saving report…" /> : feedback}</p>
         {temporary && <p role="alert">Storage unavailable. Progress is temporary.</p>}
       </section>
       {reports.length > 0 && <section className={panel}>

@@ -1,3 +1,4 @@
+import { appMounted } from "./components/common/screen"
 import { useLayoutEffect } from "react"
 import { Routes, Route, Link, useLocation, useNavigationType } from "react-router-dom"
 
@@ -39,6 +40,7 @@ function ComingSoon({ title }: { title: string }) {
 }
 
 function App() {
+  useLayoutEffect(appMounted, [])
   const { pathname, hash } = useLocation()
   const navigation = useNavigationType()
 

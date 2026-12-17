@@ -1,0 +1,21 @@
+.qa-loading {
+  display:inline-flex;
+  gap:.65em;
+  align-items:center;
+  vertical-align:middle;
+  line-height:1.55;
+}
+.qa-loading-wheel {
+  flex:none;
+  display:inline-block;
+  width:1.12em;
+  height:1.12em;
+  border-radius:50%;
+  border:2px solid #bca3ff60;
+  border-top-color:currentColor;
+  border-right-color:#a882ff;
+}
+@keyframes qa-spin { to { transform:rotate(1turn); } }
+@media (prefers-reduced-motion:no-preference) {
+  .qa-loading-wheel { animation:qa-spin .85s linear infinite; }
+}

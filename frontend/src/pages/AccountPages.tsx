@@ -1,3 +1,4 @@
+import Loading from "@/components/common/Loading"
 import Analytics from "../features/Analytics"
 import { useEffect, useState, type ReactNode, type SyntheticEvent } from "react"
 import { Link, Navigate, useLocation } from "react-router-dom"
@@ -99,7 +100,7 @@ function Credentials({ register }: { register: boolean }) {
       </div>
       {register && <label className="block">Confirm password<input className={field} name="confirm" autoComplete="new-password" type="password" required/></label>}
       {register && <p className="text-zinc-400">Choose a unique password of at least 8 characters.</p>}
-      <button disabled={busy} className={button}>{busy ? "Please wait…" : register ? "Create account" : "Log in"}</button>
+      <button disabled={busy} className={button}>{busy ? <Loading label="Please wait…" /> : register ? "Create account" : "Log in"}</button>
       <p role="status" className="text-violet-200">{message}</p>
     </form>
     <Link className="block text-center text-sm text-violet-300" to={register ? "/login" : "/register"}>
@@ -144,7 +145,7 @@ function Profile({ id, name, email }: { id: string; name: string; email: string 
     } catch { setLogoutError(true) }
   }
   return <Analytics id={id} name={profile || name} email={email} logout={logout}>
-    <div role="status" className="text-sm text-violet-200">{problem || (profile ? "" : "Loading profile…")}</div>
+    <div role="status" className="text-sm text-violet-200">{problem || (profile ? "" : <Loading label="Loading profile…" block />)}</div>
     {problem && <button onClick={() => { setProblem(""); setRetry(n => n + 1) }}>Retry profile</button>}
     {logoutError && <p role="alert">Could not log out. Please retry.</p>}
   </Analytics>
@@ -155,7 +156,7 @@ export default function AccountPages() {
   const { pathname, search, hash } = useLocation()
   const failed = new URLSearchParams(search).has("error") || new URLSearchParams(hash.slice(1)).has("error")
   if (!supabase) return <Panel title="Setup needed">Check the project URL and publishable key in .env.local, then restart Vite.</Panel>
-  if (user === undefined) return <Panel title="Checking session…">Please wait.</Panel>
+  if (user === undefined) return <Panel title="Checking session…"><span role="status"><Loading label="Checking session…" block /></span></Panel>
   if (failed) return <Panel title="Sign-in was not completed"><Link to="/login">Return to login and try again.</Link></Panel>
   if (user) {
     if (pathname !== "/dashboard") return <Navigate replace to="/dashboard"/>

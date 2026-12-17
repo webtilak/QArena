@@ -11,12 +11,70 @@
       and bug hunting with QArena."
     />
 
+    <link rel="icon" type="image/png" sizes="32x32" href="/qarena-32.png" />
+    <link rel="icon" type="image/svg+xml" sizes="any" href="/qarena.svg" />
+    <link rel="apple-touch-icon" href="/qarena-touch.png" />
     <title>QArena | Learn. Test. Master.</title>
+    <style>
+#qa-screen {
+  position:fixed; inset:0; z-index:2147483640;
+  background:radial-gradient(ellipse at center,#211340 0%,#0f0b1a 48%,#070709 85%);
+  display:grid; place-items:center; overflow:auto; color:#f8f6ff;
+  text-align:center; padding:20px; font-family:system-ui,sans-serif;
+  opacity:1; visibility:visible;
+}
+#qa-screen[hidden] { display:none; }
+#qa-screen .qa-screen-content { display:grid; justify-items:center; gap:14px; }
+#qa-screen .qa-orb {
+  display:grid; place-items:center; position:relative;
+  width:clamp(88px,22vmin,128px); aspect-ratio:1; border-radius:50%;
+  background:#8b5cf610; box-shadow:0 0 65px #753beb33,inset 0 0 23px #8250ed22;
+}
+#qa-screen .qa-orb::before,#qa-screen .qa-orb::after {
+  content:""; position:absolute; inset:0; border-radius:50%;
+  border:2px solid #a78bfa35; border-top-color:#d8c3ff; border-right-color:#8a48ff;
+}
+#qa-screen .qa-orb::after { inset:10%; border-color:#c4abff20; border-bottom-color:#c99aff; }
+#qa-screen img { width:56%; height:auto; border-radius:26%; box-shadow:0 0 32px #803cf577; }
+#qa-screen strong { font-size:clamp(1.75rem,6vmin,2.35rem); font-weight:750; letter-spacing:-.055em; line-height:1.15; margin-top:9px; }
+#qa-screen strong span { color:#b493ff; }
+#qa-screen-message { font-size:.94rem; color:#d1c8e4; line-height:1.45; margin:0; }
+#qa-screen .qa-line { width:min(13rem,65vw); height:3px; background:#af95ff29; border-radius:5px; overflow:hidden; margin-top:6px; }
+#qa-screen .qa-line::after { content:""; display:block; height:100%; background:linear-gradient(90deg,transparent,#995dff,#e4cdff,transparent); }
+@keyframes qa-revolve { to { transform:rotate(360deg); } }
+@keyframes qa-sweep { from { transform:translateX(-100%); } to { transform:translateX(100%); } }
+@media (prefers-reduced-motion:no-preference) {
+  #qa-screen .qa-orb::before { animation:qa-revolve 1.2s linear infinite; }
+  #qa-screen .qa-orb::after { animation:qa-revolve 1.9s linear infinite reverse; }
+  #qa-screen .qa-line::after { animation:qa-sweep 1.55s ease-in-out infinite; }
+}
+    </style>
   </head>
 
   <body>
+<div id="qa-screen" role="status" aria-live="polite" aria-atomic="true">
+  <div class="qa-screen-content">
+    <div class="qa-orb" aria-hidden="true"><img src="/qarena.svg" alt="" width="72" height="72" /></div>
+    <strong>QA<span>rena</span></strong>
+    <p id="qa-screen-message">Loading QArena…</p>
+    <div class="qa-line" aria-hidden="true"></div>
+  </div>
+</div>
+    <noscript><style>#qa-screen{display:none}</style>Please enable JavaScript to open QArena.</noscript>
     <div id="root"></div>
 
+    <script>
+    window.setTimeout(function () {
+      if (!document.getElementById("root").hasChildNodes()) {
+        document.getElementById("qa-screen").hidden = true
+        const warning = document.createElement("p")
+        warning.id = "qa-slow-start"
+        warning.style.cssText = "background:#151022;color:white;padding:2rem;font:16px system-ui"
+        warning.textContent = "QArena is taking longer than expected. Check your connection and reload."
+        document.body.appendChild(warning)
+      }
+    }, 15000)
+    </script>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>
