@@ -1,3 +1,4 @@
+import WebsiteSupport from "@/components/landing/WebsiteSupport"
 import PracticeTrail from "@/components/landing/PracticeTrail"
 import Hero from "@/components/landing/Hero"
 
@@ -11,6 +12,7 @@ function Home() {
 
       <ChallengePreview />
       <PracticeTrail />
+      <WebsiteSupport />
 
     </main>
   )
