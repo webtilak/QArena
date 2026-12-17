@@ -1,3 +1,4 @@
+import Loading from "@/components/common/Loading"
 import { useEffect, useState, type SyntheticEvent } from "react"
 import { Link, Navigate } from "react-router-dom"
 import { Award, Lock, ArrowLeft, Camera } from "lucide-react"
@@ -30,7 +31,7 @@ async function load(id:string):Promise<Summary> {
 
 export default function Profile() {
   const user = useAccount()
-  if (user===undefined) return <p role="status" className="p-10">Restoring account…</p>
+  if (user===undefined) return <p role="status" className="p-10"><Loading label="Loading your profile…" block foreground /></p>
   if (!user) return <Navigate to="/login" replace/>
   return <Page key={user.id} id={user.id} email={user.email ?? ""}/>
 }
@@ -49,14 +50,15 @@ function Page({id,email}:{id:string;email:string}) {
     <Link className="mr-4 text-violet-300" to="/dashboard">Dashboard</Link>
     <button className={button} onClick={()=>{setFailed(false);setRetry(n=>n+1)}}>Retry</button>
   </div>
-  if (!data) return <p className="p-10" role="status">Loading your profile and badges…</p>
+  if (!data) return <p className="p-10" role="status"><Loading label="Loading your profile…" block foreground /></p>
   return <Editor data={data} id={id} email={email}/>
 }
 
 function Editor({data,id,email}:{data:Summary;id:string;email:string}) {
   const [saved,setSaved] = useState(data.info)
   const [draft,setDraft] = useState(data.info)
-  const [busy,setBusy] = useState(false)
+  const [activity,setActivity] = useState<"photo" | "save" | null>(null)
+  const busy = activity !== null
   const [message,notify] = useState("")
   const level = levelFor(data.xp)
   function edit(key:keyof Info,value:string) {
@@ -64,26 +66,26 @@ function Editor({data,id,email}:{data:Summary;id:string;email:string}) {
     notify("")
   }
   async function photo(file?:File) {
-    if (!file) return
-    setBusy(true)
+    if (!file || busy) return
+    setActivity("photo")
     try {edit("avatar",await thumbnail(file));notify("Preview ready. Save changes to keep this photo.")}
     catch (err) {notify(err instanceof Error ? err.message : "Cannot read photo.")}
-    finally {setBusy(false)}
+    finally {setActivity(null)}
   }
   async function save(event:SyntheticEvent<HTMLFormElement>) {
     event.preventDefault()
     if (!supabase || busy) return
-    setBusy(true)
     notify("")
     try {
       const info = {...draft, display_name:draft.display_name.trim(),bio:draft.bio.trim(),
         github:cleanLink(draft.github,"github"),linkedin:cleanLink(draft.linkedin,"linkedin")}
       if (!info.display_name) return notify("Enter a display name.")
+      setActivity("save")
       const result = await supabase.from("profiles").update(info).eq("user_id",id).select(columns).single()
       if (result.error || !result.data) return notify("Save failed. Check your connection and profile permissions.")
       setSaved(info);setDraft(info);notify("Profile saved.")
     } catch (err) { notify(err instanceof Error ? err.message : "Could not save. Please retry.") }
-    finally {setBusy(false)}
+    finally {setActivity(null)}
   }
   return <main className="mx-auto max-w-5xl space-y-6 px-5 py-10 text-white">
     <Link to="/dashboard" className="inline-flex items-center gap-2 text-sm text-violet-300"><ArrowLeft size={16}/>Dashboard</Link>
@@ -112,6 +114,7 @@ function Editor({data,id,email}:{data:Summary;id:string;email:string}) {
       <form className={panel+" min-w-0"} onSubmit={save}>
         <h2 className="text-lg font-semibold">Account settings</h2>
         <p className="my-3 text-sm text-zinc-400">Private to your account. Your leaderboard alias stays separate.</p>
+        {activity && <div role="status"><Loading block foreground label={activity === "save" ? "Saving profile…" : "Preparing photo…"} /></div>}
         <fieldset disabled={busy} className="min-w-0 space-y-4 text-sm">
           <label className="block"><span className="flex items-center gap-2"><Camera size={16}/>Profile photo · up to 5 MB</span>
             <input type="file" accept="image/png,image/jpeg,image/webp" className="mt-2 w-full file:mr-2 file:rounded-lg file:bg-violet-500/20 file:p-2"
@@ -126,7 +129,7 @@ function Editor({data,id,email}:{data:Summary;id:string;email:string}) {
             </span>}
             {saved[k] && <a className="mt-2 inline-block text-xs text-violet-300" href={saved[k]} target="_blank" rel="noopener noreferrer">Open saved profile ↗</a>}
           </label>)}
-          <div className="flex flex-wrap gap-3"><button className={button+" bg-violet-600 font-semibold"}>{busy?"Working…":"Save changes"}</button>
+          <div className="flex flex-wrap gap-3"><button className={button+" bg-violet-600 font-semibold"}>{activity === "save" ? "Saving…" : "Save changes"}</button>
             <button type="button" className={button} onClick={()=>{setDraft(saved);notify("")}}>Discard edits</button></div>
         </fieldset>
         <p role="status" className="mt-4 text-sm text-violet-200">{message}</p>

@@ -59,14 +59,15 @@ export function appMounted() {
   sync()
 }
 
-export function beginRead(node: HTMLElement, leaderboard = false) {
+export function beginRead(node: HTMLElement, caption?: string) {
   node.hidden = true
+  const opening = overlay?.hidden
   pending.add(node)
   sync()
   if (overlay && !overlay.hidden) {
     const message = document.getElementById("qa-screen-message")
-    if (message) message.textContent = leaderboard ? "Loading leaderboard…" : "Loading QArena…"
-    if (leaderboard && !reduce.matches) {
+    if (message) message.textContent = caption ?? "Loading QArena…"
+    if (caption && opening && !reduce.matches) {
       earliestHide = Math.max(earliestHide, performance.now() + 850)
     }
   }
