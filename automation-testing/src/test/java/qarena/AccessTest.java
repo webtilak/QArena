@@ -5,6 +5,29 @@ import static com.microsoft.playwright.assertions.PlaywrightAssertions.assertTha
 import org.testng.annotations.Test;
 
 public class AccessTest {
+    // A URL change can precede the lazy dashboard render and the end of the loader.
+    private static void expectMemberDashboard(Page page, String base, String visit) {
+        try {
+            if (!Boolean.TRUE.equals(page.evaluate("() => sessionStorage.getItem('test.session') === 'yes'"))) {
+                throw new AssertionError("Mock login did not persist in this tab");
+            }
+            page.waitForURL(base + "/dashboard", new Page.WaitForURLOptions().setTimeout(15000));
+            assertThat(page).hasURL(base + "/dashboard");
+            Locator heading = page.locator("#qa-screen[hidden] ~ #root:not([inert]) main h1");
+            heading.waitFor(new Locator.WaitForOptions().setTimeout(15000));
+            assertThat(heading).hasText("Tester");
+            assertThat(page).hasURL(base + "/dashboard");
+        } catch (RuntimeException | AssertionError cause) {
+            String details;
+            try {
+                details = String.valueOf(page.evaluate("() => JSON.stringify({path:location.pathname,member:sessionStorage.getItem('test.session')==='yes',loader:!!document.querySelector('#qa-screen:not([hidden])'),loginForm:!!document.querySelector('input[autocomplete=current-password]'),alert:!!document.querySelector('[role=alert]')})"));
+            } catch (RuntimeException ignored) {
+                details = "Page state unavailable";
+            }
+            throw new AssertionError("Signed-in dashboard check failed after " + visit + " | " + details, cause);
+        }
+    }
+
     @Test public void loginDashboardAndLogout() {
         try (Playwright engine = Playwright.create()) {
             BrowserType type = switch (System.getProperty("browser","chromium")) {
@@ -58,10 +81,10 @@ public class AccessTest {
                 // Confirm the test double accepted login independently of the router.
                 page.waitForFunction("() => sessionStorage.getItem('test.session') === 'yes'",
                     null, new Page.WaitForFunctionOptions().setTimeout(5000));
-                assertThat(page).hasURL(base+"/dashboard");
-                for(String path : new String[]{"/","/login","/register"}) {
-                    page.navigate(base+path);
-                    assertThat(page).hasURL(base+"/dashboard");
+                expectMemberDashboard(page, base, "submitting login");
+                for (String path : new String[]{"/","/login","/register"}) {
+                    page.navigate(base + path);
+                    expectMemberDashboard(page, base, "opening " + path);
                 }
                 page.navigate(base+"/challenges/calculator");
                 assertThat(page.locator("input[name=left]")).isVisible();
