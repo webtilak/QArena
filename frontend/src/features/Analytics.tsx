@@ -1,13 +1,13 @@
 import Loading from "@/components/common/Loading"
 import { useEffect, useState, type ReactNode } from "react"
 import { Link } from "react-router-dom"
-import { ArrowRight, Award, Bug, CheckCircle2, Flame, LogOut, RefreshCw, Trophy, Zap } from "lucide-react"
+import { ArrowRight, Award, Bug, CheckCircle2, Flame, RefreshCw, Trophy, Zap } from "lucide-react"
 import { supabase } from "../lib/supabase"
 import { summarize, type Dataset } from "./analyticsData"
 
 const card = "rounded-2xl border border-white/10 bg-[#111115] p-5 sm:p-6"
 const small = "text-sm text-zinc-400"
-type Props = { id: string; name: string; email: string; logout: () => void; children: ReactNode }
+type Props = { id: string; name: string; email: string; children: ReactNode }
 
 async function readData(id: string): Promise<Dataset> {
   if (!supabase) throw new Error("No client")
@@ -20,7 +20,7 @@ async function readData(id: string): Promise<Dataset> {
   return { labs: labs.data, entries: tx.data, details: reports.data }
 }
 
-export default function Analytics({id,name,email,logout,children}: Props) {
+export default function Analytics({id,name,email,children}: Props) {
   const [avatar,setAvatar] = useState("")
   const [data,setData] = useState<Dataset | null>(null)
   const [retry,refresh] = useState(0)
@@ -47,9 +47,7 @@ export default function Analytics({id,name,email,logout,children}: Props) {
           <p className={small+" wrap-anywhere"}>{email}</p></div>
       </div>
       <div className="flex gap-5 text-sm">
-        <Link to="/profile" className="text-violet-300">Edit profile</Link>
         <button disabled={!data && !failed} onClick={reload} className="flex items-center gap-2 text-violet-300"><RefreshCw size={16}/>Refresh</button>
-        <button onClick={logout} className="flex items-center gap-2"><LogOut size={16}/>Log out</button>
       </div>
     </header>
     {children}

@@ -41,3 +41,12 @@
   .qa-support-panel { grid-template-columns:minmax(0,1fr); }
   .qa-mail-icon { width:3rem; height:3rem; }
 }
+
+.qa-support.qa-account-support { background:transparent; padding:0; }
+.qa-account-support .qa-support-panel { padding:clamp(1.25rem,3vw,2rem); border-radius:1rem; }
+.qa-account-support .qa-support-panel > div { min-width:0; }
+.qa-account-support h2 { font-size:1.35rem; }
+.qa-account-support:focus-visible { outline:2px solid #a78bfa; outline-offset:4px; border-radius:1rem; }
+@media (max-width: 480px) {
+  .qa-account-support .qa-email-action { width:100%; }
+}

@@ -1,10 +1,10 @@
 import Loading from "@/components/common/Loading"
 import Analytics from "../features/Analytics"
-import { useContext, useEffect, useState, type ReactNode, type SyntheticEvent } from "react"
+import { useEffect, useState, type ReactNode, type SyntheticEvent } from "react"
 import { Link, Navigate, useLocation } from "react-router-dom"
 import { Bug, Eye, EyeOff } from "lucide-react"
 import { supabase } from "../lib/supabase"
-import { LogoutIntent, useAccount } from "../features/useAccount"
+import { useAccount } from "../features/useAccount"
 import { authMessage, checkForm, displayName } from "../features/account"
 
 const field = "mt-2 block w-full rounded-xl border border-white/15 bg-black/30 p-3 text-white focus:outline-violet-400"
@@ -115,7 +115,6 @@ function Profile({ id, name, email }: { id: string; name: string; email: string 
   const [profile, setProfile] = useState("")
   const [problem, setProblem] = useState("")
   const [retry, setRetry] = useState(0)
-  const [logoutError, setLogoutError] = useState(false)
   useEffect(() => {
     let live = true
     const client = supabase
@@ -140,24 +139,9 @@ function Profile({ id, name, email }: { id: string; name: string; email: string 
     return () => { live = false }
   }, [id, name, retry])
 
-  const markLogout = useContext(LogoutIntent)
-  async function logout() {
-    if (!supabase) return
-    setLogoutError(false)
-    markLogout(true)
-    try {
-      const result = await supabase.auth.signOut({ scope: "local" })
-      if (result.error) throw result.error
-      // The shared auth event clears the member. App handles the only redirect.
-    } catch {
-      markLogout(false)
-      setLogoutError(true)
-    }
-  }
-  return <Analytics id={id} name={profile || name} email={email} logout={logout}>
+  return <Analytics id={id} name={profile || name} email={email}>
     <div role="status" className="text-sm text-violet-200">{problem || (profile ? "" : <Loading label="Loading profile…" block />)}</div>
     {problem && <button onClick={() => { setProblem(""); setRetry(n => n + 1) }}>Retry profile</button>}
-    {logoutError && <p role="alert">Could not log out. Please retry.</p>}
   </Analytics>
 }
 

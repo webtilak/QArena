@@ -1,8 +1,10 @@
+import WebsiteSupport from "@/components/landing/WebsiteSupport"
+import { CircleHelp } from "lucide-react"
 import Loading from "@/components/common/Loading"
-import { useEffect, useState, type SyntheticEvent } from "react"
+import { useContext, useEffect, useRef, useState, type SyntheticEvent } from "react"
 import { Link, Navigate } from "react-router-dom"
-import { Award, Lock, ArrowLeft, Camera } from "lucide-react"
-import { useAccount } from "../features/useAccount"
+import { Award, Lock, ArrowLeft, Camera, LogOut, Pencil } from "lucide-react"
+import { LogoutIntent, useAccount } from "../features/useAccount"
 import { supabase } from "../lib/supabase"
 import { cleanLink, thumbnail, levelFor } from "../features/profileTools"
 
@@ -29,6 +31,33 @@ async function load(id:string):Promise<Summary> {
     badges:catalog.data.map(b=>({id:b.id,title:b.title,date:dates.get(b.id)})) }
 }
 
+function AccountLogout({disabled = false}: {disabled?:boolean}) {
+  const markLogout = useContext(LogoutIntent)
+  const [pending,setPending] = useState(false)
+  const [failed,setFailed] = useState(false)
+  async function logout() {
+    if (!supabase || pending || disabled) return
+    setPending(true)
+    setFailed(false)
+    markLogout(true)
+    try {
+      const {error} = await supabase.auth.signOut({scope:"local"})
+      if (error) throw error
+    } catch {
+      markLogout(false)
+      setPending(false)
+      setFailed(true)
+    }
+  }
+  return <div>
+    <button type="button" disabled={disabled || pending} onClick={logout}
+      className={button+" inline-flex min-h-11 items-center gap-2 text-rose-300 hover:bg-rose-400/10"}>
+      <LogOut size={16} aria-hidden="true"/>{pending ? "Logging out…" : "Log out"}
+    </button>
+    {failed && <p role="alert" className="mt-2 text-sm text-rose-300">Could not log out. Please retry.</p>}
+  </div>
+}
+
 export default function Profile() {
   const user = useAccount()
   if (user===undefined) return <p role="status" className="p-10"><Loading label="Loading your profile…" block foreground /></p>
@@ -45,11 +74,13 @@ function Page({id,email}:{id:string;email:string}) {
     load(id).then(s=>{if(live) setData(s)}).catch(()=>{if(live) setFailed(true)})
     return ()=>{live=false}
   },[id,retry])
-  if (failed) return <div role="alert" className="mx-auto max-w-xl space-y-5 p-10">
-    <p>Could not load your profile. Check the Part 19 SQL and open your dashboard once to create your profile.</p>
+  if (failed) return <main className="mx-auto max-w-5xl space-y-5 px-5 py-10 text-white">
+    <p role="alert">We couldn’t load your profile. Try again or contact support below.</p>
     <Link className="mr-4 text-violet-300" to="/dashboard">Dashboard</Link>
     <button className={button} onClick={()=>{setFailed(false);setRetry(n=>n+1)}}>Retry</button>
-  </div>
+    <AccountLogout />
+    <WebsiteSupport account />
+  </main>
   if (!data) return <p className="p-10" role="status"><Loading label="Loading your profile…" block foreground /></p>
   return <Editor data={data} id={id} email={email}/>
 }
@@ -60,6 +91,16 @@ function Editor({data,id,email}:{data:Summary;id:string;email:string}) {
   const [activity,setActivity] = useState<"photo" | "save" | null>(null)
   const busy = activity !== null
   const [message,notify] = useState("")
+  const [editing,setEditing] = useState(false)
+  const nameField = useRef<HTMLInputElement>(null)
+  const editButton = useRef<HTMLButtonElement>(null)
+  useEffect(()=>{
+    if (editing) nameField.current?.focus()
+  },[editing])
+  function finishEdit() {
+    setEditing(false)
+    window.requestAnimationFrame(()=>editButton.current?.focus())
+  }
   const level = levelFor(data.xp)
   function edit(key:keyof Info,value:string) {
     setDraft(old=>({...old,[key]:value}))
@@ -83,13 +124,32 @@ function Editor({data,id,email}:{data:Summary;id:string;email:string}) {
       setActivity("save")
       const result = await supabase.from("profiles").update(info).eq("user_id",id).select(columns).single()
       if (result.error || !result.data) return notify("Save failed. Check your connection and profile permissions.")
-      setSaved(info);setDraft(info);notify("Profile saved.")
+      setSaved(info);setDraft(info);finishEdit();notify("Profile saved.")
     } catch (err) { notify(err instanceof Error ? err.message : "Could not save. Please retry.") }
     finally {setActivity(null)}
   }
   return <main className="mx-auto max-w-5xl space-y-6 px-5 py-10 text-white">
     <Link to="/dashboard" className="inline-flex items-center gap-2 text-sm text-violet-300"><ArrowLeft size={16}/>Dashboard</Link>
-    <h1 className="font-heading text-4xl font-bold">My profile</h1>
+    <div className="flex flex-wrap items-center justify-between gap-4">
+      <h1 className="font-heading text-4xl font-bold">My account</h1>
+      <div className="flex flex-wrap items-start gap-3">
+        {!editing && <button ref={editButton} type="button" onClick={()=>{notify("");setEditing(true)}}
+          className={button+" inline-flex min-h-11 items-center gap-2 bg-violet-600 font-semibold hover:bg-violet-500"}>
+          <Pencil size={16} aria-hidden="true"/>Edit profile
+        </button>}
+        <button id="qa-account-help" type="button" aria-controls="support"
+          onClick={()=>{
+            const panel = document.getElementById("support")
+            panel?.focus({preventScroll:true})
+            panel?.scrollIntoView({block:"start",behavior:window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth"})
+          }}
+          className={button+" inline-flex min-h-11 items-center gap-2 text-violet-200 hover:bg-violet-400/10"}>
+          <CircleHelp size={16} aria-hidden="true"/>Support
+        </button>
+        <AccountLogout disabled={busy}/>
+      </div>
+    </div>
+    {!editing && message && <p role="status" className="text-sm text-violet-200">{message}</p>}
     <div className="grid items-start gap-6 lg:grid-cols-2">
       <section className="min-w-0 space-y-5">
         <div className={panel+" bg-linear-to-br from-violet-950 to-zinc-950"}>
@@ -111,8 +171,8 @@ function Editor({data,id,email}:{data:Summary;id:string;email:string}) {
           </div>)}
         </div>
       </section>
-      <form className={panel+" min-w-0"} onSubmit={save}>
-        <h2 className="text-lg font-semibold">Account settings</h2>
+      {editing ? <form className={panel+" min-w-0 max-lg:order-first"} onSubmit={save}>
+        <h2 className="text-lg font-semibold">Edit profile</h2>
         <p className="my-3 text-sm text-zinc-400">Private to your account. Your leaderboard alias stays separate.</p>
         {activity && <div role="status"><Loading block foreground label={activity === "save" ? "Saving profile…" : "Preparing photo…"} /></div>}
         <fieldset disabled={busy} className="min-w-0 space-y-4 text-sm">
@@ -120,7 +180,7 @@ function Editor({data,id,email}:{data:Summary;id:string;email:string}) {
             <input type="file" accept="image/png,image/jpeg,image/webp" className="mt-2 w-full file:mr-2 file:rounded-lg file:bg-violet-500/20 file:p-2"
               onChange={e=>{const f=e.target.files?.[0];e.target.value="";void photo(f)}}/></label>
           {draft.avatar && <button type="button" className="text-rose-300" onClick={()=>edit("avatar","")}>Remove photo</button>}
-          <label className="block">Display name<input required maxLength={60} value={draft.display_name} className={field} onChange={e=>edit("display_name",e.target.value)}/></label>
+          <label className="block">Display name<input ref={nameField} name="display_name" autoComplete="nickname" required maxLength={60} value={draft.display_name} className={field} onChange={e=>edit("display_name",e.target.value)}/></label>
           <label className="block">Bio · {draft.bio.length}/240<textarea rows={3} maxLength={240} value={draft.bio} className={field} onChange={e=>edit("bio",e.target.value)}/></label>
           {(["github","linkedin"] as const).map(k=><label className="block" key={k}>{k==="github"?"GitHub":"LinkedIn"}
             <input type="url" aria-describedby={k==="github" ? "github-help" : undefined} className={field} placeholder={k==="github"?"https://github.com/username":"https://www.linkedin.com/in/username"} value={draft[k]} onChange={e=>edit(k,e.target.value)}/>
@@ -130,11 +190,22 @@ function Editor({data,id,email}:{data:Summary;id:string;email:string}) {
             {saved[k] && <a className="mt-2 inline-block text-xs text-violet-300" href={saved[k]} target="_blank" rel="noopener noreferrer">Open saved profile ↗</a>}
           </label>)}
           <div className="flex flex-wrap gap-3"><button className={button+" bg-violet-600 font-semibold"}>{activity === "save" ? "Saving…" : "Save changes"}</button>
-            <button type="button" className={button} onClick={()=>{setDraft(saved);notify("")}}>Discard edits</button></div>
+            <button type="button" className={button} onClick={()=>{setDraft(saved);notify("");finishEdit()}}>Discard edits</button></div>
         </fieldset>
         <p role="status" className="mt-4 text-sm text-violet-200">{message}</p>
         <Link className="mt-4 block text-sm text-zinc-300" to="/leaderboard">Manage leaderboard visibility →</Link>
-      </form>
+      </form> : <section className={panel+" self-start"}>
+        <h2 className="text-lg font-semibold">Account details</h2>
+        <dl className="mt-5 space-y-5 text-sm">
+          <div><dt className="text-zinc-400">Display name</dt><dd className="mt-1 wrap-anywhere">{saved.display_name}</dd></div>
+          {(["github","linkedin"] as const).map(k=><div key={k}>
+            <dt className="text-zinc-400">{k==="github" ? "GitHub" : "LinkedIn"}</dt>
+            <dd className="mt-1 wrap-anywhere">{saved[k] || "Not added"}</dd>
+          </div>)}
+        </dl>
+        <Link className="mt-6 inline-block text-sm text-violet-300" to="/leaderboard">Manage leaderboard visibility →</Link>
+      </section>}
     </div>
+    <WebsiteSupport account />
   </main>
 }

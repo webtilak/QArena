@@ -31,12 +31,15 @@ final class MemberFixture {
                 async signOut(){sessionStorage.setItem(key,'no');emit('SIGNED_OUT');return {error:null}}
               },
               from(table) {
+                // Profile editor fixture
                 const data = table==='challenges' ? [{id:'calculator',title:'Calculator',difficulty:'Easy',bug_count:5,max_xp:100}]
                   : table==='bug_reports' ? reports() : [];
                 return {data,error:null,select(){return this},eq(){return this},not(){return this},order(){return this},
+                  async single(){return {data:{display_name:'Tester',bio:'',avatar:'',github:'',linkedin:''}}},
                   async maybeSingle(){return {data:{display_name:'Tester',avatar:''}}}};
               },
               async rpc(name,args) {
+                if(name==='qa_sync_badges' && active())return {error:null};
                 if(name!=='qa_submit'||!active()||args.p_account!==id) throw Error('Unexpected write');
                 const rows=reports();
                 if(rows.some(r=>r.rule===args.p_expected)) return {data:false};
