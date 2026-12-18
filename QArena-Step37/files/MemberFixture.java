@@ -1,0 +1,53 @@
+package qarena;
+
+import com.microsoft.playwright.Page;
+import com.microsoft.playwright.Route;
+import java.util.regex.Pattern;
+
+// This test double only intercepts Vite's local client module inside Playwright.
+// No test sign-in route or credential is added to the deployed application.
+final class MemberFixture {
+    static void install(Page page, boolean member) {
+        String module = """
+            const id = '00000000-0000-4000-8000-000000000001';
+            const user = {id, email:'qa@example.invalid',user_metadata:{display_name:'Tester'}};
+            const key = 'test.session';
+            if (sessionStorage.getItem(key) === null) sessionStorage.setItem(key, 'INITIAL');
+            const active = () => sessionStorage.getItem(key) === 'yes';
+            const listeners = new Set();
+            function emit(event) { for(const cb of listeners) cb(event, active() ? {user} : null); }
+            const reports = () => JSON.parse(sessionStorage.getItem('test.reports') || '[]');
+            export const supabase = {
+              auth: {
+                onAuthStateChange(cb) {
+                  listeners.add(cb);
+                  cb('INITIAL_SESSION',active()?{user}:null);
+                  return {data:{subscription:{unsubscribe:()=>listeners.delete(cb)}}};
+                },
+                async getUser(){return {data:{user:active()?user:null},error:null}},
+                async signInWithPassword(){
+                  sessionStorage.setItem(key,'yes'); emit('SIGNED_IN'); return {data:{session:{user}}}
+                },
+                async signOut(){sessionStorage.setItem(key,'no');emit('SIGNED_OUT');return {error:null}}
+              },
+              from(table) {
+                const data = table==='challenges' ? [{id:'calculator',title:'Calculator',difficulty:'Easy',bug_count:5,max_xp:100}]
+                  : table==='bug_reports' ? reports() : [];
+                return {data,error:null,select(){return this},eq(){return this},not(){return this},order(){return this},
+                  async maybeSingle(){return {data:{display_name:'Tester',avatar:''}}}};
+              },
+              async rpc(name,args) {
+                if(name!=='qa_submit'||!active()||args.p_account!==id) throw Error('Unexpected write');
+                const rows=reports();
+                if(rows.some(r=>r.rule===args.p_expected)) return {data:false};
+                rows.push({rule:args.p_expected,actual:args.p_actual,title:args.p_title,steps:args.p_steps,
+                  priority:args.p_priority,severity:args.p_severity});
+                sessionStorage.setItem('test.reports',JSON.stringify(rows));
+                return {data:true,error:null};
+              }
+            };
+            """.replace("'INITIAL'",member ? "'yes'" : "'no'");
+        page.route(Pattern.compile("^http://localhost:5173/src/lib/supabase[.]ts(?:[?].*)?$"),
+            route -> route.fulfill(new Route.FulfillOptions().setContentType("application/javascript").setBody(module)));
+    }
+}

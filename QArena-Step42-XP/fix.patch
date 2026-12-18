@@ -1,0 +1,112 @@
+diff --git a/automation-testing/src/test/java/qarena/MemberFixture.java b/automation-testing/src/test/java/qarena/MemberFixture.java
+index b6bb343..a94b915 100644
+--- a/automation-testing/src/test/java/qarena/MemberFixture.java
++++ b/automation-testing/src/test/java/qarena/MemberFixture.java
+@@ -35,7 +35,6 @@ final class MemberFixture {
+                 const data = table==='challenges' ? [{id:'calculator',title:'Calculator',difficulty:'Easy',bug_count:5,max_xp:100}]
+                   : sessionStorage.getItem('test.badges') && table==='achievements' ? [{id:'first',title:'First confirmed defect'},{id:'five',title:'Five confirmed defects'}]
+                   : sessionStorage.getItem('test.badges') && table==='user_achievements' ? [{achievement_id:'first',awarded_at:'2026-11-15T00:00:00Z'}]
+-                  : sessionStorage.getItem('test.badges') && table==='user_progress' ? [{challenge_id:'calculator',bugs_found:2,xp:40}]
+                   : table==='xp_transactions' ? reports().filter(r=>r.verified_at).map(r=>({
+                       report_id:r.id,challenge_id:r.challenge_id,verified_at:r.verified_at,xp:20
+                     })) : table==='bug_reports' ? reports() : [];
+diff --git a/automation-testing/src/test/java/qarena/MilestonesTest.java b/automation-testing/src/test/java/qarena/MilestonesTest.java
+index a31dd67..2fccbc8 100644
+--- a/automation-testing/src/test/java/qarena/MilestonesTest.java
++++ b/automation-testing/src/test/java/qarena/MilestonesTest.java
+@@ -22,15 +22,25 @@ public class MilestonesTest {
+                 guest.close();
+                 Page page=ctx.newPage();
+                 MemberFixture.install(page,true);
+-                page.addInitScript("sessionStorage.setItem('test.badges', 'yes')");
++                page.addInitScript("""
++                    sessionStorage.setItem('test.badges','yes');
++                    sessionStorage.setItem('test.reports',JSON.stringify([1,2].map(n=>({
++                      id:'calc-'+n,challenge_id:'calculator',title:'Calculator '+n,
++                      verified_at:'2026-11-15T10:00:00Z'
++                    }))));
++                    """);
+                 page.navigate(base+"/dashboard");
+                 assertThat(page.locator("main a[href='/milestones']")).isVisible();
++                assertThat(page.locator(".qd-stats strong").first()).hasText("40");
+                 assertThat(page.locator(".qms-grid")).hasCount(0);
+                 page.locator(".qm-side a[href='/milestones']").click();
+                 assertThat(page).hasURL(base+"/milestones");
+                 assertThat(page.locator("main h1")).hasText("Milestones");
+                 assertThat(page.locator(".qd-stats")).hasCount(0);
+                 assertThat(page.locator(".qms-path li")).hasCount(5);
++                assertThat(page.getByTestId("milestone-xp")).hasText("40 XP earned");
++                assertThat(page.locator(".qms-path [aria-current=step] small")).hasText("Current · 40 XP");
++                assertThat(page.locator(".qms-path p")).hasText("60 XP to Bug Hunter");
+                 assertThat(page.locator(".qms-grid article")).hasCount(2);
+                 page.locator(".qms-head button").nth(1).click();
+                 assertThat(page.locator(".qms-grid article")).hasCount(1);
+diff --git a/frontend/src/features/milestoneData.ts b/frontend/src/features/milestoneData.ts
+index d0ce4f4..1106786 100644
+--- a/frontend/src/features/milestoneData.ts
++++ b/frontend/src/features/milestoneData.ts
+@@ -1,16 +1,12 @@
+-type Progress = {challenge_id:string; bugs_found:number; xp:number}
+-type Challenge = {id:string; bug_count:number}
++import { summarize, type Challenge, type Entry } from "./analyticsData"
+ type Badge = {id:string; title:string}
+ type Award = {achievement_id:string; awarded_at:string}
+ type Goal = {description:string; count:number; target:number}
+ 
+-export function collection(progress:Progress[], challenges:Challenge[], streaks:{days_active:number}[], catalog:Badge[], awards:Award[]){
+-  const limits=new Map(challenges.map(c=>[c.id, Number(c.bug_count)]))
+-  const valid=progress.filter(p=>limits.has(p.challenge_id))
+-  const xp=valid.reduce((n,p)=>n+Number(p.xp),0)
+-  const bugs=valid.reduce((n,p)=>n+Number(p.bugs_found),0)
+-  const finished=valid.filter(p=>Number(p.bugs_found)===limits.get(p.challenge_id)).length
+-  const attempted=valid.filter(p=>Number(p.bugs_found)>0).length
++export function collection(entries:Entry[], challenges:Challenge[], streaks:{days_active:number}[], catalog:Badge[], awards:Award[]){
++  const {xp,labs,completed:finished}=summarize({entries,labs:challenges,details:[]})
++  const bugs=labs.reduce((n,lab)=>n+lab.bugs,0)
++  const attempted=labs.filter(lab=>lab.bugs>0).length
+   const longest=streaks.reduce((n,s)=>Math.max(n,Number(s.days_active)),0)
+   const goals=new Map<string,Goal>([
+     ["first",{description:"Get your first report verified.",count:bugs,target:1}],
+diff --git a/frontend/src/pages/Milestones.tsx b/frontend/src/pages/Milestones.tsx
+index 7af01d0..560bf63 100644
+--- a/frontend/src/pages/Milestones.tsx
++++ b/frontend/src/pages/Milestones.tsx
+@@ -16,15 +16,15 @@ async function load(owner:string){
+   if(!client)throw new Error("No client")
+   const sync=await client.rpc("qa_sync_badges")
+   if(sync.error)throw sync.error
+-  const [progress,challenges,streaks,catalog,awards]=await Promise.all([
+-    client.from("user_progress").select("challenge_id,bugs_found,xp").eq("user_id",owner),
+-    client.from("challenges").select("id,bug_count"),
++  const [tx,challenges,streaks,catalog,awards]=await Promise.all([
++    client.from("xp_transactions").select("report_id,challenge_id,verified_at,xp").eq("user_id",owner),
++    client.from("challenges").select("id,title,difficulty,bug_count,max_xp"),
+     client.from("user_streaks").select("days_active").eq("user_id",owner),
+     client.from("achievements").select("id,title").order("title"),
+     client.from("user_achievements").select("achievement_id,awarded_at").eq("user_id",owner)
+   ])
+-  if(!progress.data||!challenges.data||!streaks.data||!catalog.data||!awards.data)throw new Error("Could not read milestones")
+-  return collection(progress.data,challenges.data,streaks.data,catalog.data,awards.data)
++  if(!tx.data||!challenges.data||!streaks.data||!catalog.data||!awards.data)throw new Error("Could not read milestones")
++  return collection(tx.data,challenges.data,streaks.data,catalog.data,awards.data)
+ }
+ 
+ export default function Milestones(){
+@@ -50,12 +50,14 @@ export default function Milestones(){
+     <h1>Milestones</h1>
+     <p>Explore your levels and see how to earn each badge.</p>
+     <section className="qms-path" aria-label="Level progression">
+-      <small>Level {level.number} · {xp} XP</small>
+-      <h2>{level.title}</h2>
++      <small>Level {level.number} · {level.title}</small>
++      <h2 data-testid="milestone-xp">{xp} XP earned</h2>
++      {level.next && <progress aria-label="Progress to next level" max={100} value={level.progress}
++        style={{display:"block",width:"100%",maxWidth:420,height:8,margin:"12px 0",accentColor:"#c4a9ff"}}/>}
+       <p>{level.next?(level.next.xp-xp)+" XP to "+level.next.title:"Highest level reached"}</p>
+       <ol>{levels.map((l,i)=><li key={l.title} aria-current={level.number===i+1?"step":undefined} data-reached={xp>=l.xp}>
+         <i>{xp>=l.xp?<CheckCircle2 size={18}/>:<Lock size={15}/>}</i>
+-        <span>{l.title}</span><small>{l.xp} XP</small>
++        <span>{l.title}</span><small>{level.number===i+1 ? "Current · "+xp+" XP" : i===0 ? "Starting level" : xp>=l.xp ? "Reached" : "Unlock at "+l.xp+" XP"}</small>
+       </li>)}</ol>
+     </section>
+     <div className="qms-head"><h2>Badge collection</h2>

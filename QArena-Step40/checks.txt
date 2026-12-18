@@ -1,0 +1,26 @@
+                expectMemberDashboard(page, base, "returning from calculator");
+                Locator rail = page.locator("#qm-collapse");
+                rail.click();
+                assertThat(rail).hasAttribute("aria-expanded", "false");
+                rail.click();
+                assertThat(rail).hasAttribute("aria-expanded", "true");
+                Locator menu = page.locator(".qm-menu > button");
+                menu.click();
+                assertThat(page.locator(".qm-pop a[href='/profile#support']")).isVisible();
+                menu.press("Escape");
+                assertThat(menu).hasAttribute("aria-expanded","false");
+                page.locator("[data-days='14']").click();
+                assertThat(page.locator(".qd-chart > div")).hasCount(14);
+                page.locator("[data-days='7']").click();
+                assertThat(page.locator(".qd-chart > div")).hasCount(7);
+                assertThat(page.locator(".qd-next a")).hasAttribute("href","/challenges/calculator");
+                page.setViewportSize(320,667);
+                assertThat(page.locator("main")).isVisible();
+                if (Boolean.TRUE.equals(page.evaluate("() => document.documentElement.scrollWidth > innerWidth")))
+                    throw new AssertionError("Dashboard overflows the mobile viewport");
+                page.locator("#qm-open").click();
+                assertThat(page.locator("dialog[open] a[href='/profile']")).isVisible();
+                page.keyboard().press("Escape");
+                assertThat(page.locator("dialog[open]")).hasCount(0);
+                page.setViewportSize(1280,800);
+                Locator accountLink = page.locator(".qm-side a[href='/profile']");

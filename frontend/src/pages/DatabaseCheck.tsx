@@ -1,3 +1,4 @@
+import Loading from "@/components/common/Loading"
 import { useState } from "react"
 import { supabase } from "../lib/supabase"
 
@@ -28,7 +29,7 @@ export default function DatabaseCheck() {
       <h1 className="text-3xl font-bold">Database connection</h1>
       <p role="status" className="text-zinc-200">{message}</p>
       <button disabled={busy} onClick={check} className="rounded-xl bg-violet-600 px-5 py-3 text-white disabled:opacity-50">
-        {busy ? "Checking…" : "Check connection"}
+        {busy ? <Loading label="Checking…" /> : "Check connection"}
       </button>
     </section>
   </main>

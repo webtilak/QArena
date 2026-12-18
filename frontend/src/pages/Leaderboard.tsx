@@ -1,4 +1,3 @@
-import Loading from "@/components/common/Loading"
 import { useState, useEffect, type SyntheticEvent } from "react"
 import { Link } from "react-router-dom"
 import { Trophy, RefreshCw } from "lucide-react"
@@ -13,7 +12,7 @@ const periods = [["all","All time"],["week","This week"],["month","This month"]]
 
 export default function Leaderboard() {
   const user = useAccount()
-  if (user === undefined) return <p role="status" className="p-10"><Loading label="Loading leaderboard…" block leaderboard /></p>
+  if (user === undefined) return <p role="status" className="p-10">Loading leaderboard…</p>
   if (!user) return <main className="mx-auto max-w-xl px-6 py-24 text-center">
     <h1 className="font-heading mb-5 text-3xl font-bold">Practice leaderboard</h1>
     <Link className="text-violet-300" to="/login">Sign in to view the leaderboard →</Link>
@@ -43,7 +42,7 @@ function Standings({ account }: { account: string }) {
         setAlias(result.data.alias ?? "")
       }
     }
-    read().catch(()=>{ if (active) setError("Could not load scores. Check your connection and the Part 18 SQL.") })
+    read().catch(()=>{ if (active) setError("Could not load scores. Check your connection and try again.") })
     return ()=>{active=false}
   },[period,version])
 
@@ -78,9 +77,9 @@ function Standings({ account }: { account: string }) {
       <button key={id} disabled={saving} aria-pressed={period===id} className={button+" aria-pressed:bg-violet-600"}
         onClick={()=>{setPeriod(id);setPage(1);setSearch("");reload()}}>{title}</button>)}</div>
     <p className="text-sm text-zinc-400">India time · Weeks start Monday. Equal XP shares a rank. Only members with XP in this period appear.</p>
-    {saving && <p role="status"><Loading label="Updating leaderboard…" /></p>}
+    {saving && <p role="status">Updating leaderboard…</p>}
     {note && <p role="status" className="text-violet-200">{note}</p>}
-    {!data ? <p role="status">{error || <Loading label="Loading leaderboard…" block leaderboard />}</p> : <>
+    {!data ? <p role="status">{error || "Loading leaderboard…"}</p> : <>
       <section className={box+" bg-linear-to-r from-violet-950/70 to-zinc-950"}>
         <h2 className="font-heading text-xl font-semibold">{data.alias ? "Your rank · "+(view.mine ? "#"+view.mine.place+" · "+view.mine.points+" XP" : "Unranked") : "Join with an alias"}</h2>
         <p className="my-3 text-sm text-zinc-300">Joining shares your alias, rank, bug count and XP from past and future practice with signed-in members. Choose a nickname without personal details.</p>

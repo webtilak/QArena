@@ -33,12 +33,17 @@ final class MemberFixture {
               from(table) {
                 // Profile editor fixture
                 const data = table==='challenges' ? [{id:'calculator',title:'Calculator',difficulty:'Easy',bug_count:5,max_xp:100}]
-                  : table==='bug_reports' ? reports() : [];
+                  : sessionStorage.getItem('test.badges') && table==='achievements' ? [{id:'first',title:'First confirmed defect'},{id:'five',title:'Five confirmed defects'}]
+                  : sessionStorage.getItem('test.badges') && table==='user_achievements' ? [{achievement_id:'first',awarded_at:'2026-11-15T00:00:00Z'}]
+                  : table==='xp_transactions' ? reports().filter(r=>r.verified_at).map(r=>({
+                      report_id:r.id,challenge_id:r.challenge_id,verified_at:r.verified_at,xp:20
+                    })) : table==='bug_reports' ? reports() : [];
                 return {data,error:null,select(){return this},eq(){return this},not(){return this},order(){return this},
                   async single(){return {data:{display_name:'Tester',bio:'',avatar:'',github:'',linkedin:''}}},
                   async maybeSingle(){return {data:{display_name:'Tester',avatar:''}}}};
               },
               async rpc(name,args) {
+                if(name==='qa_board' && active())return {data:{alias:null,rows:[]},error:null};
                 if(name==='qa_sync_badges' && active())return {error:null};
                 if(name!=='qa_submit'||!active()||args.p_account!==id) throw Error('Unexpected write');
                 const rows=reports();

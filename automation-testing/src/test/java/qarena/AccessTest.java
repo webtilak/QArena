@@ -15,7 +15,7 @@ public class AccessTest {
             assertThat(page).hasURL(base + "/dashboard");
             Locator heading = page.locator("#qa-screen[hidden] ~ #root:not([inert]) main h1");
             heading.waitFor(new Locator.WaitForOptions().setTimeout(15000));
-            assertThat(heading).hasText("Tester");
+            assertThat(heading).hasText("Welcome back, Tester");
             assertThat(page).hasURL(base + "/dashboard");
         } catch (RuntimeException | AssertionError cause) {
             String details;
@@ -54,7 +54,7 @@ public class AccessTest {
                 page.setViewportSize(1280, 800);
                 page.locator(".qa-actions a[href='/challenges']").click();
                 assertThat(page).hasURL(base+"/login");
-                for (String path : new String[]{"/dashboard","/leaderboard","/profile","/challenges",
+                for (String path : new String[]{"/dashboard","/leaderboard","/profile","/support","/challenges",
                         "/challenges/login","/challenges/registration","/challenges/calculator","/challenges/cart","/challenges/exam"}) {
                     page.navigate(base+path);
                     assertThat(page).hasURL(base+"/login");
@@ -89,25 +89,60 @@ public class AccessTest {
                 page.navigate(base+"/challenges/calculator");
                 assertThat(page.locator("input[name=left]")).isVisible();
                 page.navigate(base+"/dashboard");
-                Locator accountLink = page.locator("nav a[href='/profile']:visible");
-                assertThat(page.locator("main h1")).hasText("Tester");
+                expectMemberDashboard(page, base, "returning from calculator");
+                Locator rail = page.locator("#qm-collapse");
+                rail.click();
+                assertThat(rail).hasAttribute("aria-expanded", "false");
+                rail.click();
+                assertThat(rail).hasAttribute("aria-expanded", "true");
+                assertThat(page.locator(".qm-top .qm-menu, .qm-top [aria-label='Account menu'], .qm-top a[href='/profile']")).hasCount(0);
+                assertThat(page.locator(".qm-side a[href='/support']")).isVisible();
+                page.locator("[data-days='14']").click();
+                assertThat(page.locator(".qd-chart > div")).hasCount(14);
+                page.locator("[data-days='7']").click();
+                assertThat(page.locator(".qd-chart > div")).hasCount(7);
+                assertThat(page.locator(".qd-next a")).hasAttribute("href","/challenges/calculator");
+                page.setViewportSize(320,667);
+                assertThat(page.locator("main")).isVisible();
+                if (Boolean.TRUE.equals(page.evaluate("() => document.documentElement.scrollWidth > innerWidth")))
+                    throw new AssertionError("Dashboard overflows the mobile viewport");
+                page.locator("#qm-open").click();
+                assertThat(page.locator("dialog[open] a[href='/profile']")).isVisible();
+                assertThat(page.locator("dialog[open] a[href='/support']")).isVisible();
+                page.keyboard().press("Escape");
+                assertThat(page.locator("dialog[open]")).hasCount(0);
+                page.setViewportSize(1280,800);
+                Locator accountLink = page.locator(".qm-side a[href='/profile']");
+                assertThat(page.locator("main h1")).hasText("Welcome back, Tester");
                 assertThat(page.locator("main").getByText("Edit profile")).hasCount(0);
                 assertThat(page.locator("main").getByText("Log out")).hasCount(0);
+                page.locator(".qm-side a[href='/support']").click();
+                assertThat(page).hasURL(base+"/support");
+                assertThat(page.locator("main h1")).hasText("Support");
+                assertThat(page.locator(supportLink)).isVisible();
+                assertThat(page.locator("#support button[aria-label='Copy support email address']")).isVisible();
+                assertThat(page.locator("main").getByText("Log out")).hasCount(0);
+                page.navigate(base+"/profile#support");
+                assertThat(page).hasURL(base+"/support");
+                assertThat(page.locator(supportLink)).isVisible();
+                page.navigate(base+"/leaderboard");
+                assertThat(page.locator("main h1")).hasText("Leaderboard");
+                assertThat(page.locator("input[aria-label='Leaderboard alias']")).isVisible();
+                assertThat(page.locator("#qa-screen")).isHidden();
+                assertThat(page.locator(".qa-loading-wheel")).hasCount(0);
                 accountLink.click();
                 assertThat(page).hasURL(base+"/profile");
                 assertThat(page.locator("main h1")).hasText("My account");
                 assertThat(page.locator("main form")).hasCount(0);
-                assertThat(page.locator("#qa-account-help")).isVisible();
+                assertThat(page.locator("#qa-account-help, main #support")).hasCount(0);
+                assertThat(page.locator("#qa-screen")).isHidden();
+                assertThat(page.locator(".qa-loading-wheel")).hasCount(0);
                 page.setViewportSize(375, 667);
                 page.locator("#qa-screen[hidden] ~ #root:not([inert]) main button:text-is('Edit profile')").click();
                 Locator displayName = page.locator("main form").getByLabel("Display name");
                 assertThat(displayName).isVisible();
                 assertThat(displayName).hasValue("Tester");
                 displayName.fill("Unsaved");
-                page.locator("#qa-account-help").click();
-                assertThat(page.locator("#support")).isFocused();
-                assertThat(page.locator(supportLink)).isVisible();
-                assertThat(page.locator("#support button[aria-label='Copy support email address']")).isVisible();
                 assertThat(displayName).hasValue("Unsaved");
                 page.getByText("Discard edits").click();
                 page.locator("#qa-screen[hidden] ~ #root:not([inert]) main button:text-is('Edit profile')").click();

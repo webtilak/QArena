@@ -57,6 +57,11 @@
 
   <body>
 <div id="qa-screen" role="status" aria-live="polite" aria-atomic="true">
+  <script>
+    if (/^\/(profile|leaderboard)\/*$/i.test(window.location.pathname)) {
+      document.getElementById("qa-screen").hidden = true
+    }
+  </script>
   <div class="qa-screen-content">
     <div class="qa-orb" aria-hidden="true"><svg width="72" height="72" aria-hidden="true" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
   <defs><linearGradient id="violet" x2=".85" y2="1"><stop stop-color="#9b5bff"/><stop offset="1" stop-color="#5533df"/></linearGradient></defs>

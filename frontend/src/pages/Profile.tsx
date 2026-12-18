@@ -1,15 +1,12 @@
-import WebsiteSupport from "@/components/landing/WebsiteSupport"
-import { CircleHelp } from "lucide-react"
-import Loading from "@/components/common/Loading"
 import { useContext, useEffect, useRef, useState, type SyntheticEvent } from "react"
 import { Link, Navigate } from "react-router-dom"
-import { Award, Lock, ArrowLeft, Camera, LogOut, Pencil } from "lucide-react"
+import { Award, ArrowLeft, Camera, LogOut, Pencil } from "lucide-react"
 import { LogoutIntent, useAccount } from "../features/useAccount"
 import { supabase } from "../lib/supabase"
 import { cleanLink, thumbnail, levelFor } from "../features/profileTools"
 
 type Info = { display_name:string; bio:string; github:string; linkedin:string; avatar:string }
-type Summary = { info:Info; xp:number; badges:{ id:string; title:string; date?:string }[] }
+type Summary = { info:Info; xp:number }
 const columns = "display_name,bio,github,linkedin,avatar"
 const panel = "rounded-2xl border border-white/10 bg-[#111115] p-5 sm:p-7"
 const field = "mt-2 block w-full rounded-xl border border-white/15 bg-black/30 p-3 text-white focus:outline-violet-400"
@@ -17,18 +14,12 @@ const button = "rounded-xl border border-white/15 px-4 py-2 text-sm hover:border
 
 async function load(id:string):Promise<Summary> {
   if (!supabase) throw new Error()
-  const sync = await supabase.rpc("qa_sync_badges")
-  if (sync.error) throw sync.error
-  const [p,progress,catalog,earned] = await Promise.all([
+  const [p,progress] = await Promise.all([
     supabase.from("profiles").select(columns).eq("user_id",id).single(),
-    supabase.from("user_progress").select("xp").eq("user_id",id),
-    supabase.from("achievements").select("id,title").order("title"),
-    supabase.from("user_achievements").select("achievement_id,awarded_at").eq("user_id",id)
+    supabase.from("user_progress").select("xp").eq("user_id",id)
   ])
-  if (!p.data || !progress.data || !catalog.data || !earned.data) throw new Error()
-  const dates = new Map<string,string>(earned.data.map(r=>[r.achievement_id,r.awarded_at] as [string,string]))
-  return { info:p.data as Info, xp:progress.data.reduce((sum,r)=>sum+Number(r.xp),0),
-    badges:catalog.data.map(b=>({id:b.id,title:b.title,date:dates.get(b.id)})) }
+  if (!p.data || !progress.data) throw new Error()
+  return { info:p.data as Info, xp:progress.data.reduce((sum,r)=>sum+Number(r.xp),0) }
 }
 
 function AccountLogout({disabled = false}: {disabled?:boolean}) {
@@ -60,7 +51,7 @@ function AccountLogout({disabled = false}: {disabled?:boolean}) {
 
 export default function Profile() {
   const user = useAccount()
-  if (user===undefined) return <p role="status" className="p-10"><Loading label="Loading your profile…" block foreground /></p>
+  if (user===undefined) return <p role="status" className="p-10">Loading your profile…</p>
   if (!user) return <Navigate to="/login" replace/>
   return <Page key={user.id} id={user.id} email={user.email ?? ""}/>
 }
@@ -75,13 +66,12 @@ function Page({id,email}:{id:string;email:string}) {
     return ()=>{live=false}
   },[id,retry])
   if (failed) return <main className="mx-auto max-w-5xl space-y-5 px-5 py-10 text-white">
-    <p role="alert">We couldn’t load your profile. Try again or contact support below.</p>
+    <p role="alert">We couldn’t load your profile. Please try again.</p>
     <Link className="mr-4 text-violet-300" to="/dashboard">Dashboard</Link>
     <button className={button} onClick={()=>{setFailed(false);setRetry(n=>n+1)}}>Retry</button>
     <AccountLogout />
-    <WebsiteSupport account />
   </main>
-  if (!data) return <p className="p-10" role="status"><Loading label="Loading your profile…" block foreground /></p>
+  if (!data) return <p className="p-10" role="status">Loading your profile…</p>
   return <Editor data={data} id={id} email={email}/>
 }
 
@@ -137,15 +127,6 @@ function Editor({data,id,email}:{data:Summary;id:string;email:string}) {
           className={button+" inline-flex min-h-11 items-center gap-2 bg-violet-600 font-semibold hover:bg-violet-500"}>
           <Pencil size={16} aria-hidden="true"/>Edit profile
         </button>}
-        <button id="qa-account-help" type="button" aria-controls="support"
-          onClick={()=>{
-            const panel = document.getElementById("support")
-            panel?.focus({preventScroll:true})
-            panel?.scrollIntoView({block:"start",behavior:window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth"})
-          }}
-          className={button+" inline-flex min-h-11 items-center gap-2 text-violet-200 hover:bg-violet-400/10"}>
-          <CircleHelp size={16} aria-hidden="true"/>Support
-        </button>
         <AccountLogout disabled={busy}/>
       </div>
     </div>
@@ -163,18 +144,14 @@ function Editor({data,id,email}:{data:Summary;id:string;email:string}) {
           <div className="h-2 overflow-hidden rounded-full bg-white/10"><div className="h-full bg-violet-400" style={{width:level.progress+"%"}}/></div>
           <p className="mt-2 text-xs text-zinc-300">{level.next ? (level.next.xp-data.xp)+" XP to "+level.next.title : "Highest level reached"}</p>
         </div>
-        <div className={panel}>
-          <h2 className="mb-4 text-lg font-semibold">Achievements · {data.badges.filter(b=>b.date).length}/{data.badges.length}</h2>
-          {data.badges.map(b=><div key={b.id} className="flex items-center gap-3 border-t border-white/10 py-3 text-sm">
-            {b.date ? <Award size={22} className="text-amber-300"/> : <Lock size={18} className="text-zinc-500"/>}
-            <span>{b.title}</span><span className="ml-auto text-xs text-zinc-400">{b.date ? "Earned" : "Locked"}</span>
-          </div>)}
-        </div>
+        <Link to="/milestones" className="inline-flex items-center gap-2 text-sm text-violet-300 hover:underline">
+          <Award size={18}/>View milestones and badges →
+        </Link>
       </section>
       {editing ? <form className={panel+" min-w-0 max-lg:order-first"} onSubmit={save}>
         <h2 className="text-lg font-semibold">Edit profile</h2>
         <p className="my-3 text-sm text-zinc-400">Private to your account. Your leaderboard alias stays separate.</p>
-        {activity && <div role="status"><Loading block foreground label={activity === "save" ? "Saving profile…" : "Preparing photo…"} /></div>}
+        {activity === "photo" && <p role="status">Preparing photo…</p>}
         <fieldset disabled={busy} className="min-w-0 space-y-4 text-sm">
           <label className="block"><span className="flex items-center gap-2"><Camera size={16}/>Profile photo · up to 5 MB</span>
             <input type="file" accept="image/png,image/jpeg,image/webp" className="mt-2 w-full file:mr-2 file:rounded-lg file:bg-violet-500/20 file:p-2"
@@ -206,6 +183,5 @@ function Editor({data,id,email}:{data:Summary;id:string;email:string}) {
         <Link className="mt-6 inline-block text-sm text-violet-300" to="/leaderboard">Manage leaderboard visibility →</Link>
       </section>}
     </div>
-    <WebsiteSupport account />
   </main>
 }

@@ -19,7 +19,7 @@ const body = [
 export default function WebsiteSupport({account = false}: {account?: boolean}) {
   const [notice, setNotice] = useState("")
   if (!/^[a-z0-9._+-]+@[a-z0-9.-]+\.[a-z]{2,}$/i.test(address)) return null
-  const href = "mailto:" + address + "?subject=" + encodeURIComponent(account ? "QArena account support" : subject) + "&body=" + encodeURIComponent(body)
+  const href = "mailto:" + address + "?subject=" + encodeURIComponent(account ? "QArena support request" : subject) + "&body=" + encodeURIComponent(body)
   async function copyEmail() {
     try {
       await navigator.clipboard.writeText(address)
@@ -33,8 +33,8 @@ export default function WebsiteSupport({account = false}: {account?: boolean}) {
       <div className="qa-support-panel">
         <div className="qa-mail-icon" aria-hidden="true"><Mail size={30} /></div>
         <div>
-          <h2 id="support-heading">{account ? "Need help with your account?" : "Found a problem with QArena?"}</h2>
-          <p>{account ? "Tell us what happened and which device you used. Leave out passwords, verification codes and personal details." : "Tell us which page you were on and what went wrong. For bugs inside a practice challenge, use the report form in that lab."}</p>
+          <h2 id="support-heading">{account ? "Contact QArena support" : "Found a problem with QArena?"}</h2>
+          <p>{account ? "Include the page, what happened and the device you used. Leave out passwords, verification codes and personal details." : "Tell us which page you were on and what went wrong. For bugs inside a practice challenge, use the report form in that lab."}</p>
           <div className="qa-contact-line">
             <a href={href}>{address}</a>
             <button type="button" onClick={copyEmail} aria-label="Copy support email address"><Copy size={16} aria-hidden="true" />Copy</button>

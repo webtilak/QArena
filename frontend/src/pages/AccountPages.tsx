@@ -134,13 +134,13 @@ function Profile({ id, name, email }: { id: string; name: string; email: string 
       if (live) setProfile(saved.data.display_name)
     }
     load().catch(() => {
-      if (live) setProblem("Signed in, but the profile could not be loaded. Check the Step 13 table and permissions.")
+      if (live) setProblem("Your profile could not be loaded. Please try again.")
     })
     return () => { live = false }
   }, [id, name, retry])
 
-  return <Analytics id={id} name={profile || name} email={email}>
-    <div role="status" className="text-sm text-violet-200">{problem || (profile ? "" : <Loading label="Loading profile…" block />)}</div>
+  return <Analytics pendingProfile={!profile && !problem} id={id} name={profile || name} email={email}>
+    <div role="status" className="text-sm text-violet-200">{problem || null}</div>
     {problem && <button onClick={() => { setProblem(""); setRetry(n => n + 1) }}>Retry profile</button>}
   </Analytics>
 }

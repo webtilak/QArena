@@ -1,0 +1,22 @@
+QArena mobile updates
+
+Extract the patch into the QArena folder beside frontend. Run in Git Bash from QArena.
+
+git apply --check QArena-Step24.patch && git apply QArena-Step24.patch
+git status --short
+cd frontend
+node verify-profile-links.mjs
+npm run build
+npm run dev
+
+With Vite running on localhost port 5173, open another Git Bash terminal in QArena.
+
+cd automation-testing
+mvn test -Dbrowser=chromium -Dtest=MobileUiTest
+
+Check the home badge, Profile Dashboard link and leaderboard after navigating from a scrolled page. Check the 375 x 667 layout, open and close the mobile menu, and verify the four filters fit. On Calculator, run Calculate and Reset to check the report hint. Try a GitHub repository URL in Profile and verify that saving displays an error. Refresh and confirm the previous profile link remains.
+
+Only apply once. If the check fails, stop and inspect the error. To reverse before editing the patched files, run from the project root
+git apply -R --check QArena-Step24.patch && git apply -R QArena-Step24.patch
+
+The patch adds two test files. Include them when committing. Leave this patch and instruction file out of Git.
