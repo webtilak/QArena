@@ -6,7 +6,7 @@ import { useEffect, useState, type SyntheticEvent } from "react"
 import { Link } from "react-router-dom"
 
 import type { ReactNode } from "react"
-import { assess, loadReports, type Lab, type Run, type Report } from "./labs"
+import { assess, type Lab, type Run, type Report } from "./labs"
 
 const panel = "rounded-2xl border border-white/10 bg-[#111114] p-5 sm:p-7"
 const field = "mt-2 block w-full rounded-xl border border-white/15 bg-[#09090c] p-3 text-white focus:outline-violet-400"
@@ -28,7 +28,8 @@ type Props = {
 export default function ChallengeLab(props: Props) {
   const user = useAccount()
   if (user === undefined) return <p className="p-8" role="status"><Loading label="Restoring session…" block /></p>
-  const owner = user?.id ?? ""
+  if (!user) return null
+  const owner = user.id
   return <Workspace key={owner + props.lab.storage} {...props} owner={owner}/>
 }
 
@@ -46,13 +47,12 @@ function Workspace({owner, difficulty = "Easy", points = 20, bonus = 0, resetCar
   const total = lab.defects.length
   const score = (n: number) => n * points + (n === total ? bonus : 0)
   const labId = key.split(".")[1] ?? ""
-  const [reports, setReports] = useState<Report[]>(() => owner ? [] : loadReports(lab))
-  const [loading, setLoading] = useState(!!owner)
+  const [reports, setReports] = useState<Report[]>([])
+  const [loading, setLoading] = useState(true)
   const [failed, setFailed] = useState(false)
   const [saving, setSaving] = useState(false)
   const [facts, setFacts] = useState<Record<string,unknown>>({})
   useEffect(() => {
-    if (!owner) return
     let live = true
     readReports(owner,labId).then(rows => {
       if (live) setReports(rows)
@@ -65,7 +65,6 @@ function Workspace({owner, difficulty = "Easy", points = 20, bonus = 0, resetCar
   },[owner,labId])
   const [run, setRun] = useState<Run | null>(null)
   const [feedback, setFeedback] = useState("")
-  const [temporary, setTemporary] = useState(false)
 
   function clearRun() {
     setRun(null)
@@ -91,45 +90,32 @@ function Workspace({owner, difficulty = "Easy", points = 20, bonus = 0, resetCar
     if (!title || !steps) return setFeedback("Enter a title and reproduction steps.")
     const issue = assess(lab, run, read("expected"), reports)
     if (issue) return setFeedback(issue)
-    const next = [...reports, { ...run, title, steps, severity: read("severity"), priority: read("priority") }]
-    if (owner) {
-      if (!supabase) return setFeedback("Check your Supabase configuration.")
-      setSaving(true)
-      setFeedback("Saving report…")
-      try {
-        const {data: added, error} = await supabase.rpc("qa_submit", {
-          p_account: owner, p_lab: labId, p_expected: read("expected"), p_evidence: facts,
-          p_actual: run.actual, p_title: title, p_steps: steps,
-          p_severity: read("severity"), p_priority: read("priority").slice(0,2),
-        })
-        if (error) {
-          setFeedback("Save failed (" + error.code + "). Check your session and Step 16 SQL, then retry.")
-          return
-        }
-        const rows = await readReports(owner,labId)
-        setReports(rows)
-        if (!rows.some(row => row.rule === run.rule)) {
-          setFeedback("No confirmed report returned. Check your session or an existing pending report.")
-          return
-        }
-        setFeedback(added ? "Saved to your account · " + score(rows.length) + " XP in this challenge." : "Already reported. No extra XP.")
-        form.reset()
-      } catch {
-        setFeedback("Could not confirm the save. Retry when online. Duplicate submissions earn no extra XP.")
-      } finally {
-        setSaving(false)
-      }
-      return
-    }
-    setReports(next)
+    if (!supabase) return setFeedback("Check your Supabase configuration.")
+    setSaving(true)
+    setFeedback("Saving report…")
     try {
-      localStorage.setItem(key, JSON.stringify(next))
-      setTemporary(false)
+      const {data: added, error} = await supabase.rpc("qa_submit", {
+        p_account: owner, p_lab: labId, p_expected: read("expected"), p_evidence: facts,
+        p_actual: run.actual, p_title: title, p_steps: steps,
+        p_severity: read("severity"), p_priority: read("priority").slice(0,2),
+      })
+      if (error) {
+        setFeedback("Save failed (" + error.code + "). Check your session and Step 16 SQL, then retry.")
+        return
+      }
+      const rows = await readReports(owner,labId)
+      setReports(rows)
+      if (!rows.some(row => row.rule === run.rule)) {
+        setFeedback("No confirmed report returned. Check your session or an existing pending report.")
+        return
+      }
+      setFeedback(added ? "Saved to your account · " + score(rows.length) + " XP in this challenge." : "Already reported. No extra XP.")
+      form.reset()
     } catch {
-      setTemporary(true)
+      setFeedback("Could not confirm the save. Retry when online. Duplicate submissions earn no extra XP.")
+    } finally {
+      setSaving(false)
     }
-    setFeedback(next.length === total ? `All defects found! ${score(total)} XP earned.` : `Defect confirmed. +${points} XP`)
-    event.currentTarget.reset()
   }
 
   return (
@@ -137,7 +123,7 @@ function Workspace({owner, difficulty = "Easy", points = 20, bonus = 0, resetCar
       <Link className="text-sm text-violet-300" to="/challenges">← Back to Challenges</Link>
       {loading && <p role="status"><Loading label="Loading saved reports…" block /></p>}
       {failed && <p role="alert">Unable to load reports. Check your connection and refresh.</p>}
-      <p className="text-sm text-violet-300">{owner ? "Account practice · Reports saved to Supabase" : "Guest practice · Shared on this browser only"}</p>
+      <p className="text-sm text-violet-300">Account practice · Reports saved to Supabase</p>
       <header className="flex flex-wrap items-end justify-between gap-5">
         <div>
           <p className="mb-2 text-sm text-emerald-400">{difficulty} · {category}</p>
@@ -216,7 +202,6 @@ function Workspace({owner, difficulty = "Easy", points = 20, bonus = 0, resetCar
           </fieldset>
         </form>
         <p role="status" className="mt-4 text-violet-300">{saving ? <Loading label="Saving report…" /> : feedback}</p>
-        {temporary && <p role="alert">Storage unavailable. Progress is temporary.</p>}
       </section>
       {reports.length > 0 && <section className={panel}>
         <h2 className="mb-4 text-xl font-semibold">Confirmed reports</h2>

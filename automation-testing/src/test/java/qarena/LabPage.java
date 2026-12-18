@@ -8,6 +8,7 @@ final class LabPage {
     LabPage(Page page) { this.page = page; }
 
     void open(String slug) {
+        MemberFixture.install(page, true);
         page.navigate("/challenges/" + slug);
         // Wait for the practice form to become interactive before filling fields.
         page.locator("#qa-screen[hidden] ~ #root:not([inert]) main form").first().waitFor();

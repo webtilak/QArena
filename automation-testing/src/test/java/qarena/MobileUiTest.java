@@ -18,6 +18,7 @@ public class MobileUiTest {
                  BrowserContext context = browser.newContext(new Browser.NewContextOptions()
                      .setBaseURL("http://localhost:5173").setViewportSize(375, 667))) {
                 Page page = context.newPage();
+                MemberFixture.install(page, true);
                 page.setDefaultTimeout(10000);
                 page.navigate("/challenges");
                 Locator filters = page.locator(".difficulty-filters button");

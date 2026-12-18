@@ -77,19 +77,3 @@ export function assess({ defects }: Lab, run: Run, expected: string, reports: Re
   if (reports.some(r => r.rule === run.rule)) return "Already reported. No extra XP."
   return ""
 }
-
-export function loadReports({ defects, storage: key }: Lab): Report[] {
-  try {
-    const rows = JSON.parse(localStorage.getItem(key) ?? "[]")
-    if (!Array.isArray(rows)) return []
-    const seen = new Set<string>()
-    return rows.filter(r => {
-      if (!r || !defects.includes(r.rule) || seen.has(r.rule)) return false
-      if (![r.title, r.actual, r.steps, r.severity, r.priority].every(v => typeof v === "string")) return false
-      seen.add(r.rule)
-      return true
-    })
-  } catch {
-    return []
-  }
-}

@@ -7,7 +7,7 @@ import { challenges } from "@/data/challenges"
 
 function ChallengePreview() {
   return (
-    <section className="mx-auto max-w-7xl px-6 py-24">
+    <section id="previews" className="mx-auto max-w-7xl px-6 py-24">
 
       <div className="mb-14 text-center">
 
@@ -32,8 +32,7 @@ function ChallengePreview() {
           className="mx-auto mt-5 max-w-xl
           leading-7 text-zinc-400"
         >
-          Explore testing scenarios, discover defects
-          and sharpen your quality assurance skills.
+          Preview the labs here. Sign in to practise, report bugs and earn XP.
         </p>
 
       </div>

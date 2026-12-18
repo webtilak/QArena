@@ -1,8 +1,9 @@
+import Loading from "@/components/common/Loading"
 import { useEffect, useState } from "react"
 import { supabase } from "../lib/supabase"
 
 export default function ProgressSummary({ id }: { id: string }) {
-  const [status, setStatus] = useState("Loading account progress…")
+  const [status, setStatus] = useState<string | null>(null)
   useEffect(() => {
     let live = true
     async function load() {
@@ -18,7 +19,7 @@ export default function ProgressSummary({ id }: { id: string }) {
   }, [id])
   return <section className="rounded-xl border border-violet-400/25 bg-violet-500/10 p-4">
     <h2 className="text-sm text-violet-300">Account progress</h2>
-    <p role="status" className="mt-2 text-lg font-semibold">{status}</p>
-    <p className="mt-2 text-xs text-zinc-400">Guest practice stays separate on this browser.</p>
+    <p role="status" className="mt-2 text-lg font-semibold">{status ?? <Loading label="Loading account progress…" />}</p>
+    <p className="mt-2 text-xs text-zinc-400">Your progress is saved to your account.</p>
   </section>
 }

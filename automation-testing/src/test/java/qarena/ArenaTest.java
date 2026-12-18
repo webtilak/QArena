@@ -44,6 +44,7 @@ public class ArenaTest {
         try (BrowserContext context = browser.newContext(new Browser.NewContextOptions()
                 .setBaseURL("http://localhost:5173"))) {
             Page page = context.newPage();
+            MemberFixture.install(page, false);
             page.setDefaultTimeout(10000);
             try {
                 test.accept(page);
@@ -124,7 +125,7 @@ public class ArenaTest {
             // QArena deliberately simulates this bug. Correct arithmetic would produce -5.
             assertThat(lab.result()).hasText("5 − 10 = 5");
             lab.reportDifference();
-            assertThat(lab.feedback()).hasText("Defect confirmed. +20 XP");
+            assertThat(lab.feedback()).hasText("Saved to your account · 20 XP in this challenge.");
             lab.reportDifference();
             assertThat(lab.feedback()).hasText("Already reported. No extra XP.");
             page.reload();

@@ -11,6 +11,7 @@ const field = "mt-2 block w-full rounded-xl border border-white/15 bg-black/30 p
 const button = "w-full rounded-xl bg-violet-600 p-3 font-semibold hover:bg-violet-500 disabled:opacity-50"
 function Panel({ title, children }: { title: string; children: ReactNode }) {
   return <main className="mx-auto max-w-lg px-5 py-14">
+    <Link to="/" className="mb-5 inline-flex text-sm text-violet-300 hover:text-violet-200">← Back to QArena</Link>
     <section className="space-y-6 rounded-3xl border border-white/10 bg-[#111114] p-6 text-white sm:p-9">
       <div className="flex items-center gap-2 text-sm text-violet-300"><Bug size={18}/> QArena account</div>
       <h1 className="font-heading text-3xl font-bold">{title}</h1>
@@ -106,6 +107,7 @@ function Credentials({ register }: { register: boolean }) {
     <Link className="block text-center text-sm text-violet-300" to={register ? "/login" : "/register"}>
       {register ? "Already registered? Log in" : "New to QArena? Create an account"}
     </Link>
+    <p className="text-center text-sm text-zinc-400">Need help? <a className="text-violet-300 underline" href="mailto:qarenatest@gmail.com">Email support</a></p>
   </Panel>
 }
 
@@ -142,6 +144,7 @@ function Profile({ id, name, email }: { id: string; name: string; email: string 
     try {
       const result = await supabase?.auth.signOut({ scope: "local" })
       if (result?.error) setLogoutError(true)
+      else window.location.replace("/")
     } catch { setLogoutError(true) }
   }
   return <Analytics id={id} name={profile || name} email={email} logout={logout}>
@@ -153,11 +156,13 @@ function Profile({ id, name, email }: { id: string; name: string; email: string 
 
 export default function AccountPages() {
   const user = useAccount()
-  const { pathname, search, hash } = useLocation()
+  const location = useLocation()
+  const pathname = location.pathname.toLowerCase().replace(/\/+$/, "")
+  const { search, hash } = location
   const failed = new URLSearchParams(search).has("error") || new URLSearchParams(hash.slice(1)).has("error")
   if (!supabase) return <Panel title="Setup needed">Check the project URL and publishable key in .env.local, then restart Vite.</Panel>
   if (user === undefined) return <Panel title="Checking session…"><span role="status"><Loading label="Checking session…" block /></span></Panel>
-  if (failed) return <Panel title="Sign-in was not completed"><Link to="/login">Return to login and try again.</Link></Panel>
+  if (!user && failed) return <Panel title="Sign-in was not completed"><Link to="/login">Return to login and try again.</Link></Panel>
   if (user) {
     if (pathname !== "/dashboard") return <Navigate replace to="/dashboard"/>
     return <Profile key={user.id} id={user.id} name={displayName(user.user_metadata?.display_name ?? user.user_metadata?.full_name ?? user.user_metadata?.name)} email={user.email ?? ""}/>

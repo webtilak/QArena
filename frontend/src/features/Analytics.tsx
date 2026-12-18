@@ -1,3 +1,4 @@
+import Loading from "@/components/common/Loading"
 import { useEffect, useState, type ReactNode } from "react"
 import { Link } from "react-router-dom"
 import { ArrowRight, Award, Bug, CheckCircle2, Flame, LogOut, RefreshCw, Trophy, Zap } from "lucide-react"
@@ -53,7 +54,7 @@ export default function Analytics({id,name,email,logout,children}: Props) {
     </header>
     {children}
     {failed ? <div role="alert" className={card}>Progress could not load. Check your connection and use Refresh.</div>
-      : data ? <Overview data={data}/> : <p role="status">Loading your practice history…</p>}
+      : data ? <Overview data={data}/> : <p role="status"><Loading label="Loading your practice history…" block /></p>}
   </main>
 }
 
@@ -114,7 +115,7 @@ function Overview({data}: {data: Dataset}) {
     </div>
     <div className="grid gap-5 lg:grid-cols-3">
       <section className={card+" min-w-0 lg:col-span-2"}><h2 className="mb-4 text-lg font-semibold">Confirmed reports</h2>
-        {!entries.length && <p className={small}>Submit a report while signed in to see it here. Guest reports stay on your browser.</p>}
+        {!entries.length && <p className={small}>Submit your first report to see it here.</p>}
         {entries.slice(0,all?entries.length:5).map(t=>{
           const r=data.details.find(row=>row.id===t.report_id)
           const lab=labs.find(l=>l.id===t.challenge_id)

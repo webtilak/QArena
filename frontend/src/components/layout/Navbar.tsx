@@ -16,22 +16,9 @@ import {
 import AccountLinks from "./AccountLinks"
 
 const navLinks = [
-  {
-    name: "Home",
-    path: "/",
-  },
-  {
-    name: "Challenges",
-    path: "/challenges",
-  },
-  {
-    name: "Leaderboard",
-    path: "/leaderboard",
-  },
-  {
-    name: "Dashboard",
-    path: "/dashboard",
-  },
+  { name: "Dashboard", path: "/dashboard" },
+  { name: "Challenges", path: "/challenges" },
+  { name: "Leaderboard", path: "/leaderboard" },
 ]
 
 function Navbar() {
@@ -52,7 +39,7 @@ function Navbar() {
         {/* Logo */}
 
         <Link
-          to="/"
+          to="/dashboard"
           onClick={() => setIsOpen(false)}
           className="flex items-center gap-2.5"
         >

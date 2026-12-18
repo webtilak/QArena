@@ -1,137 +1,44 @@
+import { lazy, Suspense, useEffect, useLayoutEffect } from "react"
+import { Navigate, useLocation, useNavigationType } from "react-router-dom"
 import { appMounted } from "./components/common/screen"
-import { useLayoutEffect } from "react"
-import { Routes, Route, Link, useLocation, useNavigationType } from "react-router-dom"
+import Loading from "./components/common/Loading"
+import { AccountContext, useVerifiedAccount } from "./features/useAccount"
+import { destination } from "./features/access"
 
-import Navbar from "@/components/layout/Navbar"
-import Home from "@/pages/Home"
-import Challenges from "@/pages/Challenges"
-import LoginChallenge from "@/pages/LoginChallenge"
-import RegistrationChallenge from "@/pages/RegistrationChallenge"
-import CalculatorChallenge from "@/pages/CalculatorChallenge"
-import CartChallenge from "@/pages/CartChallenge"
-import ExamChallenge from "@/pages/ExamChallenge"
-import DatabaseCheck from "@/pages/DatabaseCheck"
-import AccountPages from "@/pages/AccountPages"
-import Leaderboard from "@/pages/Leaderboard"
-import Profile from "@/pages/Profile"
+const PublicHome = lazy(() => import("./pages/PublicHome"))
+const AccountPages = lazy(() => import("./pages/AccountPages"))
+const Members = lazy(() => import("./Members"))
 
-
-function ComingSoon({ title }: { title: string }) {
-  return (
-    <main className="py-32 text-center">
-
-      <h1 className="text-4xl font-bold text-white">
-        {title}
-      </h1>
-
-      <p className="mt-4 text-zinc-400">
-        This page is under development.
-      </p>
-
-      <Link
-        to="/"
-        className="mt-6 inline-block text-violet-400"
-      >
-        Return Home
-      </Link>
-
-    </main>
-  )
-}
-
-function App() {
+export default function App() {
   useLayoutEffect(appMounted, [])
-  const { pathname, hash } = useLocation()
+  const { pathname, hash, search } = useLocation()
   const navigation = useNavigationType()
-
+  const { user, failed } = useVerifiedAccount()
   useLayoutEffect(() => {
-    // Leave history restoration and anchor links to the browser.
-    if (navigation !== "POP" && !hash) {
-      window.scrollTo({ top: 0, behavior: "instant" })
-    }
+    if (navigation !== "POP" && !hash) window.scrollTo({top: 0, behavior: "instant"})
   }, [pathname, hash, navigation])
-
-  return (
-    <div className="min-h-screen bg-arena-background text-white">
-
-      <Navbar />
-
-      <Routes>
-
-        <Route path="/" element={<Home />} />
-
-
-      {import.meta.env.DEV && (
-        <Route
-          path="/db-check"
-          element={<DatabaseCheck />}
-        />
-      )}
-
-      <Route
-        path="/challenges"
-        element={<Challenges />}
-      />
-
-      <Route
-        path="/challenges/login"
-        element={<LoginChallenge />}
-      />
-
-      <Route
-        path="/challenges/registration"
-        element={<RegistrationChallenge />}
-      />
-
-      <Route
-        path="/challenges/calculator"
-        element={<CalculatorChallenge />}
-      />
-
-      <Route
-        path="/challenges/cart"
-        element={<CartChallenge />}
-      />
-
-      <Route
-        path="/challenges/exam"
-        element={<ExamChallenge />}
-      />
-
-       <Route
-          path="/leaderboard"
-          element={<Leaderboard />}
-        />
-
-       <Route
-          path="/login"
-          element={<AccountPages />}
-        />
-
-        <Route
-          path="/register"
-          element={<AccountPages />}
-        />
-
-        <Route
-          path="/dashboard"
-          element={<AccountPages />}
-        />
-
-        <Route
-          path="/profile"
-          element={<Profile />}
-        />
-
-        <Route
-          path="*"
-          element={<ComingSoon title="404 — Page Not Found" />}
-        />
-
-      </Routes>
-
-    </div>
-  )
+  useEffect(() => {
+    // Recheck the session when Back restores a frozen document after logout.
+    const resume = (event: PageTransitionEvent) => {
+      if (event.persisted) window.location.reload()
+    }
+    window.addEventListener("pageshow", resume)
+    return () => window.removeEventListener("pageshow", resume)
+  }, [])
+  const redirect = destination(pathname, !!user)
+  const authError = new URLSearchParams(search).has("error") || new URLSearchParams(hash.slice(1)).has("error")
+  return <div id="top" className="min-h-screen bg-arena-background text-white">
+    {failed ? <main className="mx-auto max-w-md px-6 py-24 text-center" role="alert">
+      <h1 className="text-2xl font-bold">Couldn’t verify your session</h1>
+      <p className="my-4">Check your connection and try again.</p>
+      <button className="rounded-xl bg-violet-600 px-5 py-3" onClick={()=>window.location.reload()}>Try again</button>
+    </main> : user === undefined ? <Loading label="Checking session…" block />
+      : !user && authError && pathname !== "/login" ? <Navigate replace to="/login?error=signin" />
+      : redirect ? <Navigate replace to={redirect} />
+      : <AccountContext.Provider value={user}>
+          <Suspense fallback={<Loading label="Opening QArena…" block />}>
+            {user ? <Members key={user.id}/> : /^\/+$/u.test(pathname) ? <PublicHome /> : <AccountPages />}
+          </Suspense>
+        </AccountContext.Provider>}
+  </div>
 }
-
-export default App
