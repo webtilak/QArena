@@ -1,10 +1,10 @@
 import Loading from "@/components/common/Loading"
 import Analytics from "../features/Analytics"
-import { useEffect, useState, type ReactNode, type SyntheticEvent } from "react"
+import { useContext, useEffect, useState, type ReactNode, type SyntheticEvent } from "react"
 import { Link, Navigate, useLocation } from "react-router-dom"
 import { Bug, Eye, EyeOff } from "lucide-react"
 import { supabase } from "../lib/supabase"
-import { useAccount } from "../features/useAccount"
+import { LogoutIntent, useAccount } from "../features/useAccount"
 import { authMessage, checkForm, displayName } from "../features/account"
 
 const field = "mt-2 block w-full rounded-xl border border-white/15 bg-black/30 p-3 text-white focus:outline-violet-400"
@@ -140,12 +140,19 @@ function Profile({ id, name, email }: { id: string; name: string; email: string 
     return () => { live = false }
   }, [id, name, retry])
 
+  const markLogout = useContext(LogoutIntent)
   async function logout() {
+    if (!supabase) return
+    setLogoutError(false)
+    markLogout(true)
     try {
-      const result = await supabase?.auth.signOut({ scope: "local" })
-      if (result?.error) setLogoutError(true)
-      else window.location.replace("/")
-    } catch { setLogoutError(true) }
+      const result = await supabase.auth.signOut({ scope: "local" })
+      if (result.error) throw result.error
+      // The shared auth event clears the member. App handles the only redirect.
+    } catch {
+      markLogout(false)
+      setLogoutError(true)
+    }
   }
   return <Analytics id={id} name={profile || name} email={email} logout={logout}>
     <div role="status" className="text-sm text-violet-200">{problem || (profile ? "" : <Loading label="Loading profile…" block />)}</div>

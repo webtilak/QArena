@@ -64,7 +64,12 @@ public class AccessTest {
                 page.navigate(base+"/challenges/calculator");
                 assertThat(page.locator("input[name=left]")).isVisible();
                 page.navigate(base+"/dashboard");
-                page.getByText("Log out").click();
+                // Wait for the dashboard to be ready before clicking its logout button.
+                Locator logout = page.locator("#qa-screen[hidden] ~ #root:not([inert]) main button:text-is('Log out')");
+                assertThat(logout).isEnabled();
+                logout.click();
+                page.waitForFunction("() => sessionStorage.getItem('test.session') === 'no'",
+                    null, new Page.WaitForFunctionOptions().setTimeout(5000));
                 assertThat(page).hasURL(base+"/");
                 assertThat(page.locator("nav[aria-label='Public navigation']")).isVisible();
                 page.goBack();

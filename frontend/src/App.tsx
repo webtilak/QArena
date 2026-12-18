@@ -1,8 +1,8 @@
-import { lazy, Suspense, useEffect, useLayoutEffect } from "react"
+import { lazy, Suspense, useEffect, useLayoutEffect, useState } from "react"
 import { Navigate, useLocation, useNavigationType } from "react-router-dom"
 import { appMounted } from "./components/common/screen"
 import Loading from "./components/common/Loading"
-import { AccountContext, useVerifiedAccount } from "./features/useAccount"
+import { AccountContext, LogoutIntent, useVerifiedAccount } from "./features/useAccount"
 import { destination } from "./features/access"
 
 const PublicHome = lazy(() => import("./pages/PublicHome"))
@@ -25,7 +25,12 @@ export default function App() {
     window.addEventListener("pageshow", resume)
     return () => window.removeEventListener("pageshow", resume)
   }, [])
-  const redirect = destination(pathname, !!user)
+  const [loggingOut, setLoggingOut] = useState(false)
+  useLayoutEffect(() => {
+    if (pathname === "/") setLoggingOut(false)
+  }, [pathname])
+  const redirect = user === null && loggingOut && pathname !== "/"
+    ? "/" : destination(pathname, !!user)
   const authError = new URLSearchParams(search).has("error") || new URLSearchParams(hash.slice(1)).has("error")
   return <div id="top" className="min-h-screen bg-arena-background text-white">
     {failed ? <main className="mx-auto max-w-md px-6 py-24 text-center" role="alert">
@@ -37,7 +42,7 @@ export default function App() {
       : redirect ? <Navigate replace to={redirect} />
       : <AccountContext.Provider value={user}>
           <Suspense fallback={<Loading label="Opening QArena…" block />}>
-            {user ? <Members key={user.id}/> : /^\/+$/u.test(pathname) ? <PublicHome /> : <AccountPages />}
+            {user ? <LogoutIntent.Provider value={setLoggingOut}><Members key={user.id}/></LogoutIntent.Provider> : /^\/+$/u.test(pathname) ? <PublicHome /> : <AccountPages />}
           </Suspense>
         </AccountContext.Provider>}
   </div>

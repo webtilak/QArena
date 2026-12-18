@@ -3,6 +3,8 @@ import type { User } from "@supabase/supabase-js"
 import { supabase } from "../lib/supabase"
 
 type Account = User | null | undefined
+// Distinguish the member's Log out action from a session expiring in the background.
+export const LogoutIntent = createContext<(pending: boolean) => void>(() => {})
 export const AccountContext = createContext<Account>(undefined)
 export function useAccount() { return useContext(AccountContext) }
 
