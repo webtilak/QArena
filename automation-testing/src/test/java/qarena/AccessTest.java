@@ -39,9 +39,23 @@ public class AccessTest {
                 page.locator("a[href='/register']").click();
                 assertThat(page.locator("h1")).hasText("Create your account");
                 page.locator("a[href='/login']").click();
-                page.locator("#qa-screen[hidden] ~ #root:not([inert]) input[name=email]").fill("qa@example.invalid");
-                page.locator("input[name=password]").fill("test-input");
-                page.locator("form button:not([type=button])").click();
+                // Both forms have email and password fields. Wait for React to replace registration.
+                assertThat(page).hasURL(base+"/login");
+                assertThat(page.locator("h1")).hasText("Welcome back");
+                assertThat(page.locator("input[name=confirm]")).hasCount(0);
+                Locator login = page.locator("#qa-screen[hidden] ~ #root:not([inert]) form:has(input[autocomplete='current-password'])");
+                Locator email = login.locator("input[name=email]");
+                Locator password = login.locator("input[name=password]");
+                email.fill("qa@example.invalid");
+                password.fill("test-input");
+                assertThat(email).hasValue("qa@example.invalid");
+                assertThat(password).hasValue("test-input");
+                Locator submit = login.locator("button:not([type=button])");
+                assertThat(submit).hasText("Log in");
+                submit.click();
+                // Confirm the test double accepted login independently of the router.
+                page.waitForFunction("() => sessionStorage.getItem('test.session') === 'yes'",
+                    null, new Page.WaitForFunctionOptions().setTimeout(5000));
                 assertThat(page).hasURL(base+"/dashboard");
                 for(String path : new String[]{"/","/login","/register"}) {
                     page.navigate(base+path);
