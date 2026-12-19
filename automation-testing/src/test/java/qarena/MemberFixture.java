@@ -10,7 +10,8 @@ final class MemberFixture {
     static void install(Page page, boolean member) {
         String module = """
             const id = '00000000-0000-4000-8000-000000000001';
-            const user = {id, email:'qa@example.invalid',user_metadata:{display_name:'Tester'}};
+            const provider=sessionStorage.getItem('test.provider')||'email';
+            const user = {id,app_metadata:{provider,providers:[provider]}, email:'qa@example.invalid',user_metadata:{display_name:'Tester'}};
             const key = 'test.session';
             if (sessionStorage.getItem(key) === null) sessionStorage.setItem(key, 'INITIAL');
             const active = () => sessionStorage.getItem(key) === 'yes';
@@ -25,6 +26,18 @@ final class MemberFixture {
                   return {data:{subscription:{unsubscribe:()=>listeners.delete(cb)}}};
                 },
                 async getUser(){return {data:{user:active()?user:null},error:null}},
+                async reauthenticate(){
+                  sessionStorage.setItem('test.code.sent','yes');
+                  return {error:null};
+                },
+                async updateUser(attributes){
+                  if(!active()||provider!=='email')throw Error('Unexpected update');
+                  if(attributes.current_password!=='Demo-Old-01')return {error:{code:'invalid_credentials'}};
+                  if(attributes.password!=='Demo-New-02')return {error:{code:'weak_password'}};
+                  if(!attributes.nonce)return {error:{code:'reauthentication_needed'}};
+                  if(attributes.nonce!=='123456')return {error:{code:'reauthentication_not_valid'}};
+                  return {data:{user},error:null};
+                },
                 async signInWithPassword(){
                   sessionStorage.setItem(key,'yes'); emit('SIGNED_IN'); return {data:{session:{user}}}
                 },

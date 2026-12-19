@@ -1,6 +1,9 @@
+import AccountSecurity from "./AccountSecurity"
+import AccountPreferences from "./AccountPreferences"
+import "./settings.css"
 import { useContext, useEffect, useRef, useState, type SyntheticEvent } from "react"
-import { Link, Navigate } from "react-router-dom"
-import { Award, ArrowLeft, Camera, LogOut, Pencil } from "lucide-react"
+import { Link, Navigate, useBlocker } from "react-router-dom"
+import { Award, Camera, LogOut, Pencil, UserRound, Shield, SlidersHorizontal } from "lucide-react"
 import { LogoutIntent, useAccount } from "../features/useAccount"
 import { supabase } from "../lib/supabase"
 import { cleanLink, thumbnail, levelFor } from "../features/profileTools"
@@ -8,7 +11,7 @@ import { cleanLink, thumbnail, levelFor } from "../features/profileTools"
 type Info = { display_name:string; bio:string; github:string; linkedin:string; avatar:string }
 type Summary = { info:Info; xp:number }
 const columns = "display_name,bio,github,linkedin,avatar"
-const panel = "rounded-2xl border border-white/10 bg-[#111115] p-5 sm:p-7"
+const panel = "qs-card"
 const field = "mt-2 block w-full rounded-xl border border-white/15 bg-black/30 p-3 text-white focus:outline-violet-400"
 const button = "rounded-xl border border-white/15 px-4 py-2 text-sm hover:border-violet-400 disabled:opacity-50"
 
@@ -22,12 +25,12 @@ async function load(id:string):Promise<Summary> {
   return { info:p.data as Info, xp:progress.data.reduce((sum,r)=>sum+Number(r.xp),0) }
 }
 
-function AccountLogout({disabled = false}: {disabled?:boolean}) {
+function AccountLogout({disabled = false, canLeave}: {disabled?:boolean; canLeave?:()=>boolean}) {
   const markLogout = useContext(LogoutIntent)
   const [pending,setPending] = useState(false)
   const [failed,setFailed] = useState(false)
   async function logout() {
-    if (!supabase || pending || disabled) return
+    if (!supabase || pending || disabled || (canLeave && !canLeave())) return
     setPending(true)
     setFailed(false)
     markLogout(true)
@@ -79,9 +82,28 @@ function Editor({data,id,email}:{data:Summary;id:string;email:string}) {
   const [saved,setSaved] = useState(data.info)
   const [draft,setDraft] = useState(data.info)
   const [activity,setActivity] = useState<"photo" | "save" | null>(null)
-  const busy = activity !== null
   const [message,notify] = useState("")
   const [editing,setEditing] = useState(false)
+  const [section,select]=useState("General profile")
+  const [passwordDirty,setPasswordDirty]=useState(false)
+  const [securityBusy,setSecurityBusy]=useState(false)
+  const busy = activity !== null || securityBusy
+  const dirty=passwordDirty || (editing && (Object.keys(saved) as (keyof Info)[]).some(k=>saved[k]!==draft[k]))
+  const blocker=useBlocker(dirty||busy)
+  useEffect(()=>{
+    if(!dirty&&!busy)return
+    const warn=(event:BeforeUnloadEvent)=>{event.preventDefault();event.returnValue=true}
+    window.addEventListener("beforeunload",warn)
+    return ()=>window.removeEventListener("beforeunload",warn)
+  },[dirty,busy])
+  function canLeave(){
+    if(busy || (dirty&&!window.confirm("Discard unsaved changes and continue?")))return false
+    setDraft(saved)
+    setEditing(false)
+    setPasswordDirty(false)
+    notify("")
+    return true
+  }
   const nameField = useRef<HTMLInputElement>(null)
   const editButton = useRef<HTMLButtonElement>(null)
   useEffect(()=>{
@@ -118,37 +140,35 @@ function Editor({data,id,email}:{data:Summary;id:string;email:string}) {
     } catch (err) { notify(err instanceof Error ? err.message : "Could not save. Please retry.") }
     finally {setActivity(null)}
   }
-  return <main className="mx-auto max-w-5xl space-y-6 px-5 py-10 text-white">
-    <Link to="/dashboard" className="inline-flex items-center gap-2 text-sm text-violet-300"><ArrowLeft size={16}/>Dashboard</Link>
-    <div className="flex flex-wrap items-center justify-between gap-4">
-      <h1 className="font-heading text-4xl font-bold">My account</h1>
-      <div className="flex flex-wrap items-start gap-3">
-        {!editing && <button ref={editButton} type="button" onClick={()=>{notify("");setEditing(true)}}
-          className={button+" inline-flex min-h-11 items-center gap-2 bg-violet-600 font-semibold hover:bg-violet-500"}>
-          <Pencil size={16} aria-hidden="true"/>Edit profile
-        </button>}
-        <AccountLogout disabled={busy}/>
-      </div>
+  const tabs=[["General profile",UserRound],["Account & security",Shield],["Preferences",SlidersHorizontal]] as const
+  return <main className="qs">
+    <div className="qs-heading">
+      <h1>My account</h1>
+      <AccountLogout disabled={busy} canLeave={canLeave}/>
     </div>
-    {!editing && message && <p role="status" className="text-sm text-violet-200">{message}</p>}
-    <div className="grid items-start gap-6 lg:grid-cols-2">
-      <section className="min-w-0 space-y-5">
-        <div className={panel+" bg-linear-to-br from-violet-950 to-zinc-950"}>
-          <div className="flex items-center gap-4">
-            {draft.avatar ? <img src={draft.avatar} className="size-20 rounded-2xl" alt="Your profile preview"/> :
-              <span className="grid size-20 shrink-0 place-items-center rounded-2xl bg-violet-600 text-2xl font-bold">{draft.display_name.trim().split(/\s+/).slice(0,2).map(s=>s.charAt(0)).join("").toUpperCase() || "QA"}</span>}
-            <div className="min-w-0 wrap-anywhere"><h2 className="text-2xl font-bold">{draft.display_name}</h2><p className="text-sm text-zinc-300">{email}</p></div>
-          </div>
-          <p className="my-4 whitespace-pre-wrap text-sm text-zinc-300 wrap-anywhere">{draft.bio}</p>
-          <div className="mb-2 flex flex-wrap justify-between gap-2 text-sm"><strong>Level {level.number} · {level.title}</strong><span>{data.xp} XP</span></div>
-          <div className="h-2 overflow-hidden rounded-full bg-white/10"><div className="h-full bg-violet-400" style={{width:level.progress+"%"}}/></div>
-          <p className="mt-2 text-xs text-zinc-300">{level.next ? (level.next.xp-data.xp)+" XP to "+level.next.title : "Highest level reached"}</p>
+    {blocker.state==="blocked"&&<LeavePrompt busy={busy} cancel={blocker.reset} leave={blocker.proceed}/>}
+    <div className="qs-layout">
+      <aside>
+        <section className="qs-card qs-summary">
+          {draft.avatar?<img src={draft.avatar} alt="Profile preview" width="80" height="80"/>:
+            <i aria-hidden="true">{draft.display_name.trim().split(/\s+/).slice(0,2).map(s=>s.charAt(0)).join("").toUpperCase()||"QA"}</i>}
+          <h2>{draft.display_name||"Your profile"}</h2>
+          <p>{email}</p>
+          <div className="qs-level">Level {level.number} · {level.title}</div>
+          <p>{data.xp} XP earned</p>
+          <progress aria-label="Level progress" max={100} value={level.progress}/>
+          <Link to="/milestones"><Award size={16}/>View milestones →</Link>
+        </section>
+        <div className="qs-sections" role="group" aria-label="Account sections">
+          {tabs.map(([label,Icon])=><button key={label} disabled={busy} aria-pressed={section===label}
+            onClick={()=>{if(label!==section&&canLeave())select(label)}}><Icon size={17}/>{label}</button>)}
         </div>
-        <Link to="/milestones" className="inline-flex items-center gap-2 text-sm text-violet-300 hover:underline">
-          <Award size={18}/>View milestones and badges →
-        </Link>
-      </section>
-      {editing ? <form className={panel+" min-w-0 max-lg:order-first"} onSubmit={save}>
+      </aside>
+      <div className="qs-content">
+      {section==="Account & security"?<AccountSecurity busy={busy} setBusy={setSecurityBusy} setDirty={setPasswordDirty}/>:
+       section==="Preferences"?<AccountPreferences owner={id}/>:<>
+      {!editing&&message&&<p role="status">{message}</p>}
+      {editing ? <form className={panel+" qs-edit"} onSubmit={save}>
         <h2 className="text-lg font-semibold">Edit profile</h2>
         <p className="my-3 text-sm text-zinc-400">Private to your account. Your leaderboard alias stays separate.</p>
         {activity === "photo" && <p role="status">Preparing photo…</p>}
@@ -164,24 +184,46 @@ function Editor({data,id,email}:{data:Summary;id:string;email:string}) {
             {k==="github" && <span id="github-help" className="mt-2 block text-sm text-zinc-300">
               Enter your GitHub profile URL only. Repository links cannot be saved.
             </span>}
-            {saved[k] && <a className="mt-2 inline-block text-xs text-violet-300" href={saved[k]} target="_blank" rel="noopener noreferrer">Open saved profile ↗</a>}
+
           </label>)}
           <div className="flex flex-wrap gap-3"><button className={button+" bg-violet-600 font-semibold"}>{activity === "save" ? "Saving…" : "Save changes"}</button>
             <button type="button" className={button} onClick={()=>{setDraft(saved);notify("");finishEdit()}}>Discard edits</button></div>
         </fieldset>
         <p role="status" className="mt-4 text-sm text-violet-200">{message}</p>
-        <Link className="mt-4 block text-sm text-zinc-300" to="/leaderboard">Manage leaderboard visibility →</Link>
-      </form> : <section className={panel+" self-start"}>
-        <h2 className="text-lg font-semibold">Account details</h2>
-        <dl className="mt-5 space-y-5 text-sm">
-          <div><dt className="text-zinc-400">Display name</dt><dd className="mt-1 wrap-anywhere">{saved.display_name}</dd></div>
-          {(["github","linkedin"] as const).map(k=><div key={k}>
-            <dt className="text-zinc-400">{k==="github" ? "GitHub" : "LinkedIn"}</dt>
-            <dd className="mt-1 wrap-anywhere">{saved[k] || "Not added"}</dd>
-          </div>)}
+      </form> : <section className="qs-card">
+        <div className="qs-heading">
+          <h2>General profile</h2>
+          <button className="qs-primary" ref={editButton} type="button" onClick={()=>{notify("");setEditing(true)}}>
+            <Pencil size={15} aria-hidden="true"/>Edit profile
+          </button>
+        </div>
+        <dl>
+          <div><dt>Display name</dt><dd>{saved.display_name}</dd></div>
+          <div><dt>Bio</dt><dd className="whitespace-pre-wrap">{saved.bio||"No bio yet"}</dd></div>
+          {(["github","linkedin"] as const).map(k=>{
+            let href=""
+            try{href=cleanLink(saved[k],k)}catch{ /* Invalid legacy links remain plain text. */ }
+            return <div key={k}><dt>{k==="github"?"GitHub":"LinkedIn"}</dt>
+              <dd>{href?<a href={href} target="_blank" rel="noopener noreferrer">{href} ↗</a>:saved[k]||"Not added"}</dd></div>
+          })}
         </dl>
-        <Link className="mt-6 inline-block text-sm text-violet-300" to="/leaderboard">Manage leaderboard visibility →</Link>
       </section>}
+      </>}
+      </div>
     </div>
   </main>
+}
+
+function LeavePrompt({busy,cancel,leave}:{busy:boolean;cancel:()=>void;leave:()=>void}){
+  const dialog=useRef<HTMLDialogElement>(null)
+  useEffect(()=>{
+    const element=dialog.current!
+    element.showModal()
+    return ()=>element.close()
+  },[])
+  return <dialog className="qs-card qs-dialog" ref={dialog} aria-labelledby="qs-guard" onCancel={e=>{e.preventDefault();cancel()}}>
+    <h2 id="qs-guard">{busy?"Please wait for the update":"Discard unsaved changes?"}</h2>
+    <div className="qs-actions"><button className="qs-primary" onClick={cancel}>Stay on page</button>
+      {!busy&&<button className="qs-secondary" onClick={leave}>Discard and leave</button>}</div>
+  </dialog>
 }
