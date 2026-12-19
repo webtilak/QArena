@@ -36,7 +36,7 @@ export default function ExamChallenge() {
         <li>Simulated disconnection keeps the timer running. Keep every answer on reconnect, including offline edits.</li>
         <li>Manual submission requires a connection and at least one answer. At zero, submit automatically even if offline or blank.</li>
         <li>Each correct answer earns one mark. Wrong and unanswered questions earn zero.</li>
-        <li>Choose an observation, capture it and report the mismatch below. Reset starts a fresh attempt and clears observations. Confirmed reports remain saved locally.</li>
+        <li>Choose an observation, capture it and report the mismatch. Reset clears observations and starts a fresh attempt. Confirmed reports stay in your account.</li>
         <li>Seven defects earn 50 XP each plus 50 XP for finishing. Refreshing ends the current attempt.</li>
       </>}>
       <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-violet-500/10 p-4">

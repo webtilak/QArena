@@ -1,8 +1,11 @@
+import { challenges } from "../data/challenges"
+import { draftKey, emptyDraft, readDraft, storeDraft, type Draft } from "./reportDraft"
+import "./workspace.css"
 import Loading from "@/components/common/Loading"
 import { useAccount } from "./useAccount"
 import { supabase } from "../lib/supabase"
 import { evidence } from "./evidence"
-import { useEffect, useState, type SyntheticEvent } from "react"
+import { useEffect, useRef, useState, type SyntheticEvent } from "react"
 import { Link } from "react-router-dom"
 
 import type { ReactNode } from "react"
@@ -47,6 +50,34 @@ function Workspace({owner, difficulty = "Easy", points = 20, bonus = 0, resetCar
   const total = lab.defects.length
   const score = (n: number) => n * points + (n === total ? bonus : 0)
   const labId = key.split(".")[1] ?? ""
+  const storage=draftKey(owner,labId)
+  const [draft,setDraft]=useState(()=>readDraft(storage))
+  const [stored,setStored]=useState(true)
+  const hasDraft=Object.values(draft).some(Boolean)
+  const [mobile,setMobile]=useState(()=>window.matchMedia("(max-width: 919px)").matches)
+  const drawer=useRef<HTMLDialogElement>(null)
+  const history=useRef<HTMLElement>(null)
+  const [confirmClear,setConfirmClear]=useState(false)
+  useEffect(()=>{
+    const media=window.matchMedia("(max-width: 919px)")
+    const resize=()=>setMobile(media.matches)
+    media.addEventListener("change",resize)
+    return ()=>media.removeEventListener("change",resize)
+  },[])
+  useEffect(()=>{
+    if(stored||!hasDraft)return
+    const warn=(event:BeforeUnloadEvent)=>{event.preventDefault();event.returnValue=true}
+    window.addEventListener("beforeunload",warn)
+    return ()=>window.removeEventListener("beforeunload",warn)
+  },[stored,hasDraft])
+  function updateDraft(patch:Partial<Draft>){
+    const next={...draft,...patch}
+    setConfirmClear(false)
+    setDraft(next)
+    setStored(storeDraft(storage,next))
+  }
+  const index=challenges.findIndex(c=>c.path==="/challenges/"+labId)
+  const nextLab=index<0?undefined:challenges.slice(index+1).find(c=>c.available)
   const [reports, setReports] = useState<Report[]>([])
   const [loading, setLoading] = useState(true)
   const [failed, setFailed] = useState(false)
@@ -82,7 +113,6 @@ function Workspace({owner, difficulty = "Easy", points = 20, bonus = 0, resetCar
   async function submit(event: SyntheticEvent<HTMLFormElement>) {
     event.preventDefault()
     if (!run || saving || loading || failed) return
-    const form = event.currentTarget
     const data = new FormData(event.currentTarget)
     const read = (name: string) => String(data.get(name) ?? "").trim()
     const title = read("title")
@@ -100,7 +130,7 @@ function Workspace({owner, difficulty = "Easy", points = 20, bonus = 0, resetCar
         p_severity: read("severity"), p_priority: read("priority").slice(0,2),
       })
       if (error) {
-        setFeedback("Save failed (" + error.code + "). Check your session and Step 16 SQL, then retry.")
+        setFeedback("Save failed (" + error.code + "). Check your connection and sign-in, then retry.")
         return
       }
       const rows = await readReports(owner,labId)
@@ -110,7 +140,11 @@ function Workspace({owner, difficulty = "Easy", points = 20, bonus = 0, resetCar
         return
       }
       setFeedback(added ? "Saved to your account · " + score(rows.length) + " XP in this challenge." : "Already reported. No extra XP.")
-      form.reset()
+      if(added)updateDraft(emptyDraft)
+      if(added && rows.length===total){
+        drawer.current?.close()
+        window.requestAnimationFrame(()=>document.getElementById("qw-complete")?.focus())
+      }
     } catch {
       setFeedback("Could not confirm the save. Retry when online. Duplicate submissions earn no extra XP.")
     } finally {
@@ -118,16 +152,73 @@ function Workspace({owner, difficulty = "Easy", points = 20, bonus = 0, resetCar
     }
   }
 
+  const reportPanel=(
+    <section className={panel+" qw-report"}>
+      <div className="qw-row">
+        <h2 id="qw-report-title">Report a bug</h2>
+        {mobile&&<button type="button" className="qw-link" onClick={()=>drawer.current?.close()}>Close</button>}
+      </div>
+        <p className="my-3 text-sm text-zinc-400">Drafts stay in this browser tab. Use demo values only. Keep passwords and personal data out of reports and coupon codes.</p>
+        {!run && !loading && !failed && (
+          <p className="mb-4 rounded-xl bg-violet-500/10 p-3 text-sm text-violet-200">
+            Select <strong>{button}</strong> in the practice application to unlock this form.
+          </p>
+        )}
+        {hasDraft&&<div className="qw-draft">
+          <span>{stored?"Draft saved in this tab":"Draft in memory only. Keep this page open."}</span>
+          {confirmClear?<><button disabled={saving} onClick={()=>updateDraft(emptyDraft)}>Confirm discard</button>
+            <button onClick={()=>setConfirmClear(false)}>Cancel</button></>:
+            <button disabled={saving} onClick={()=>setConfirmClear(true)}>Discard draft</button>}
+        </div>}
+        {!stored&&!hasDraft&&<p role="alert">Could not clear browser storage. An older draft may return.</p>}
+        <form onSubmit={submit} autoComplete="off">
+          <fieldset disabled={!run || saving || loading || failed} className="qw-fields grid min-w-0 gap-4 text-sm disabled:opacity-60">
+            <label className="qw-full">Defect title
+              <input required name="title" value={draft.title} onChange={e=>updateDraft({title:e.target.value})} maxLength={120} className={field} placeholder="What went wrong?"/>
+            </label>
+            <label>Severity · user impact
+              <select required name="severity" value={draft.severity} onChange={e=>updateDraft({severity:e.target.value})} className={field}>
+                <option value="" disabled>Select severity</option>
+                {["Critical","High","Medium","Low"].map(s => <option key={s}>{s}</option>)}
+              </select>
+            </label>
+            <label>Priority · fix order
+              <select required name="priority" value={draft.priority} onChange={e=>updateDraft({priority:e.target.value})} className={field}>
+                <option value="" disabled>Select priority</option>
+                {["P1 · Urgent","P2 · High","P3 · Normal","P4 · Low"].map(p => <option key={p}>{p}</option>)}
+              </select>
+            </label>
+            <label className="qw-full">Steps to reproduce
+              <textarea required rows={3} maxLength={1500} name="steps" value={draft.steps} onChange={e=>updateDraft({steps:e.target.value})} className={field} placeholder="Describe the input conditions and action."/>
+            </label>
+            <label className="qw-full">Expected result
+              <select required name="expected" value={draft.expected} onChange={e=>updateDraft({expected:e.target.value})} className={field}>
+                <option value="" disabled>Select the expected behaviour</option>
+                {Object.entries(rules).map(([id, label]) => <option key={id} value={id}>{label}</option>)}
+              </select>
+            </label>
+            <label className="qw-full">Actual result · captured from the test
+              <input className={field} readOnly value={run?.actual ?? "Run a test first"}/>
+            </label>
+            <button className={action + " qw-full"}>Submit report</button>
+          </fieldset>
+        </form>
+        <p role="status" className="mt-4 text-violet-300">{saving ? <Loading label="Saving report…" /> : feedback}</p>
+      </section>
+  )
+
   return (
-    <main className="mx-auto max-w-6xl space-y-7 px-5 py-10 text-white">
-      <Link className="text-sm text-violet-300" to="/challenges">← Back to Challenges</Link>
+    <main className="qw text-white">
+      <div className="qw-row text-sm">
+        <Link className="text-violet-300" to="/challenges">← Back to Challenges</Link>
+        {reports.length>0&&<button className="qw-link" onClick={()=>{history.current?.scrollIntoView();history.current?.focus({preventScroll:true})}}>Confirmed reports ({reports.length}) ↓</button>}
+      </div>
       {loading && <p role="status"><Loading label="Loading saved reports…" block /></p>}
       {failed && <p role="alert">Unable to load reports. Check your connection and refresh.</p>}
-      <p className="text-sm text-violet-300">Account practice · Reports saved to Supabase</p>
-      <header className="flex flex-wrap items-end justify-between gap-5">
+      <header className="qw-header">
         <div>
-          <p className="mb-2 text-sm text-emerald-400">{difficulty} · {category}</p>
-          <h1 className="font-heading text-4xl font-bold">{title}</h1>
+          <p className="qw-label">{difficulty} · {category}</p>
+          <h1 className="font-heading">{title}</h1>
         </div>
         <div className={loading || failed ? "hidden" : "w-full sm:w-64"}>
           <div className="flex justify-between text-sm">
@@ -137,74 +228,43 @@ function Workspace({owner, difficulty = "Easy", points = 20, bonus = 0, resetCar
           <progress aria-label="Defects found" className="mt-2 h-2 w-full accent-violet-500" max={total} value={reports.length}/>
         </div>
       </header>
-      <div className="grid gap-5 md:grid-cols-2">
-        <section className={panel}>
-          <h2 className="text-xl font-semibold">01 · Requirements</h2>
+      {!loading&&!failed&&reports.length===total&&<section id="qw-complete" tabIndex={-1} className="qw-complete" aria-label="Challenge complete">
+        <div><h2>Challenge complete</h2><p>All {total} defects verified · {score(total)} XP earned</p></div>
+        <Link to={nextLab?.path??"/challenges"}>{nextLab?"Next · "+nextLab.title:"Explore challenges"} →</Link>
+      </section>}
+      <div className="qw-layout">
+        <div className="qw-practice">
+        <details className="qw-rules" open>
+          <summary>Requirements</summary>
           <ul className="my-5 list-disc space-y-3 pl-5 text-sm leading-6 text-zinc-300">
             {requirements}
           </ul>
           <p className="mt-4 text-sm text-zinc-400">Change one input at a time to isolate each defect.</p>
-        </section>
+        </details>
         <fieldset disabled={saving} className="min-w-0">
         <form className={panel + " space-y-4"} onSubmit={test} onChange={clearRun} onReset={() => { clearRun(); resetCart?.() }}
           onClickCapture={event => {
             if (resetCart && event.target instanceof Element && event.target.closest('button[type="button"]')) clearRun()
           }} autoComplete="off">
-          <h2 className="text-xl font-semibold">02 · Practice application</h2>
+          <h2>Practice application</h2>
           <p className="text-sm text-zinc-400">Use dummy data only. This is a simulation.</p>
           {children}
-          <div className="flex gap-3">
+          <div className="flex flex-wrap gap-3">
             <button className={action + " flex-1"}>{button}</button>
             <button className="rounded-xl border border-white/15 px-4" type="reset">Reset</button>
           </div>
           <p role="status" className="text-violet-300">{run?.actual}</p>
         </form>
         </fieldset>
+        </div>
+        {mobile?<dialog className="qw-drawer" ref={drawer} aria-labelledby="qw-report-title"
+          onClose={()=>setConfirmClear(false)}>{reportPanel}</dialog>:reportPanel}
       </div>
-      <section className={panel}>
-        <h2 className="text-xl font-semibold">03 · Report a bug</h2>
-        <p className="my-3 text-sm text-zinc-400">Keep passwords and personal data out of reports and coupon codes. Use demo values only.</p>
-        {!run && !loading && !failed && (
-          <p className="mb-4 rounded-xl bg-violet-500/10 p-3 text-sm text-violet-200">
-            Select <strong>{button}</strong> in the practice application above to unlock this form.
-          </p>
-        )}
-        <form onSubmit={submit}>
-          <fieldset disabled={!run || saving || loading || failed} className="grid min-w-0 gap-5 text-sm disabled:opacity-60 sm:grid-cols-2">
-            <label className="sm:col-span-2">Defect title
-              <input required name="title" maxLength={120} className={field} placeholder="What went wrong?"/>
-            </label>
-            <label>Severity · user impact
-              <select required name="severity" defaultValue="" className={field}>
-                <option value="" disabled>Select severity</option>
-                {["Critical","High","Medium","Low"].map(s => <option key={s}>{s}</option>)}
-              </select>
-            </label>
-            <label>Priority · fix order
-              <select required name="priority" defaultValue="" className={field}>
-                <option value="" disabled>Select priority</option>
-                {["P1 · Urgent","P2 · High","P3 · Normal","P4 · Low"].map(p => <option key={p}>{p}</option>)}
-              </select>
-            </label>
-            <label className="sm:col-span-2">Steps to reproduce
-              <textarea required rows={3} maxLength={1500} name="steps" className={field} placeholder="Describe the input conditions and action."/>
-            </label>
-            <label>Expected result
-              <select required name="expected" defaultValue="" className={field}>
-                <option value="" disabled>Select the expected behaviour</option>
-                {Object.entries(rules).map(([id, label]) => <option key={id} value={id}>{label}</option>)}
-              </select>
-            </label>
-            <label>Actual result · captured from the test
-              <input className={field} readOnly value={run?.actual ?? "Run a test first"}/>
-            </label>
-            <button className={action + " justify-self-start"}>Submit report</button>
-          </fieldset>
-        </form>
-        <p role="status" className="mt-4 text-violet-300">{saving ? <Loading label="Saving report…" /> : feedback}</p>
-      </section>
-      {reports.length > 0 && <section className={panel}>
-        <h2 className="mb-4 text-xl font-semibold">Confirmed reports</h2>
+      {mobile&&<div className="qw-bottom">
+        <button className={action} onClick={()=>drawer.current?.showModal()}>{hasDraft?"Continue draft":"Report a bug"}</button>
+      </div>}
+      {reports.length > 0 && <section ref={history} tabIndex={-1} className={panel+" qw-history"}>
+        <h2 className="mb-4">Confirmed reports · {reports.length}</h2>
         {reports.map((r, i) => (
           <details key={r.rule} className="border-t border-white/10 py-4 text-sm leading-7 wrap-anywhere">
             <summary className="cursor-pointer font-medium">BUG-00{i+1} · {r.title}</summary>

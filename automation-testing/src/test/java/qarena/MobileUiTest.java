@@ -34,19 +34,39 @@ public class MobileUiTest {
                 filters.last().click();
                 assertThat(filters.last()).hasAttribute("aria-pressed", "true");
                 page.navigate("/challenges/calculator");
+                Locator open = page.locator("#qa-screen[hidden] ~ #root:not([inert]) .qw-bottom button");
+                Locator close = page.locator(".qw-drawer button:text-is('Close')");
                 Locator title = page.locator("input[name=title]");
                 Locator hint = page.getByText("to unlock this form");
+                open.click();
                 assertThat(title).isDisabled();
                 assertThat(hint).isVisible();
+                close.click();
                 page.locator("main button:text-is('Calculate')").click();
+                open.click();
                 assertThat(title).isEnabled();
                 assertThat(hint).hasCount(0);
+                title.fill("Calculator draft");
+                page.keyboard().press("Escape");
+                assertThat(page.locator(".qw-drawer")).isHidden();
+                open.click();
+                assertThat(title).hasValue("Calculator draft");
                 title.evaluate("el => el.scrollIntoView({behavior:'instant'})");
-                Assert.assertEquals(title.evaluate("el => el.getBoundingClientRect().top >= document.querySelector('header').getBoundingClientRect().bottom"), true);
+                Assert.assertEquals(title.evaluate("el => el.getBoundingClientRect().top >= document.querySelector('.qw-drawer .qw-row').getBoundingClientRect().bottom"), true);
                 assertThat(page.locator("header.glass-navbar")).hasCSS("background-color", "rgb(7, 7, 9)");
+                close.click();
                 page.locator("button[type=reset]").click();
+                open.click();
                 assertThat(title).isDisabled();
                 assertThat(hint).isVisible();
+                close.click();
+                page.reload();
+                open.click();
+                assertThat(title).hasValue("Calculator draft");
+                assertThat(title).isDisabled();
+                page.locator("button:text-is('Discard draft')").click();
+                page.locator("button:text-is('Confirm discard')").click();
+                assertThat(title).hasValue("");
             }
         }
     }
