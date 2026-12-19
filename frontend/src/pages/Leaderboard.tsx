@@ -1,13 +1,12 @@
 import { useState, useEffect, type SyntheticEvent } from "react"
 import { Link } from "react-router-dom"
-import { Trophy, RefreshCw } from "lucide-react"
+import { Trophy, RefreshCw, Search } from "lucide-react"
 import { supabase } from "../lib/supabase"
 import { useAccount } from "../features/useAccount"
-import { validAlias, visible, type Board } from "../features/rankings"
+import { validAlias, visible, type Board, type Row } from "../features/rankings"
 
-const box = "rounded-2xl border border-white/10 bg-[#111115] p-5"
-const button = "rounded-xl border border-white/15 px-4 py-2 text-sm hover:border-violet-400 disabled:opacity-40"
-const input = "min-w-0 rounded-xl border border-white/15 bg-black/30 px-4 py-2 text-sm focus:outline-violet-400"
+import "./leaderboard.css"
+
 const periods = [["all","All time"],["week","This week"],["month","This month"]] as const
 
 export default function Leaderboard() {
@@ -67,55 +66,91 @@ function Standings({ account }: { account: string }) {
   }
 
   const view = visible(data ?? {alias:null,rows:[]}, search,page)
-  return <main className="mx-auto max-w-5xl space-y-6 px-5 py-12 text-white">
-    <header className="flex flex-wrap items-center justify-between gap-4">
-      <div><p className="mb-2 text-xs uppercase tracking-widest text-violet-300">QArena · Practice rankings</p>
-        <h1 className="font-heading text-4xl font-bold">Leaderboard</h1></div>
-      <button className={button+" flex items-center gap-2"} onClick={reload} disabled={saving}><RefreshCw size={16}/>Refresh</button>
-    </header>
-    <div className="flex flex-wrap gap-2">{periods.map(([id,title])=>
-      <button key={id} disabled={saving} aria-pressed={period===id} className={button+" aria-pressed:bg-violet-600"}
-        onClick={()=>{setPeriod(id);setPage(1);setSearch("");reload()}}>{title}</button>)}</div>
-    <p className="text-sm text-zinc-400">India time · Weeks start Monday. Equal XP shares a rank. Only members with XP in this period appear.</p>
-    {saving && <p role="status">Updating leaderboard…</p>}
-    {note && <p role="status" className="text-violet-200">{note}</p>}
-    {!data ? <p role="status">{error || "Loading leaderboard…"}</p> : <>
-      <section className={box+" bg-linear-to-r from-violet-950/70 to-zinc-950"}>
-        <h2 className="font-heading text-xl font-semibold">{data.alias ? "Your rank · "+(view.mine ? "#"+view.mine.place+" · "+view.mine.points+" XP" : "Unranked") : "Join with an alias"}</h2>
-        <p className="my-3 text-sm text-zinc-300">Joining shares your alias, rank, bug count and XP from past and future practice with signed-in members. Choose a nickname without personal details.</p>
-        <form className="flex flex-wrap gap-3" onSubmit={submit}>
-          <input aria-label="Leaderboard alias" placeholder="e.g. BugScout_17" maxLength={20} value={alias}
-            onChange={e=>setAlias(e.target.value)} className={input+" flex-1"} disabled={saving}/>
-          <button disabled={saving} className={button+" bg-violet-600"}>{data.alias ? "Save alias" : "Join leaderboard"}</button>
-          {data.alias && <button type="button" disabled={saving} onClick={()=>void change("")} className={button}>Leave leaderboard</button>}
-        </form>
-      </section>
-      {view.top.length>0 ? <section aria-label="Top participants" className="grid gap-4 sm:grid-cols-3">
-        {view.top.map(row=><div key={row.handle} className={box+" min-w-0"}>
-          <div className="flex items-center justify-between text-amber-300"><Trophy size={22}/>#{row.place}</div>
-          <h2 className="my-4 text-lg font-bold wrap-anywhere">{row.handle}</h2>
-          <p className="text-violet-300">{row.points} XP · {row.bugs} {row.bugs===1?"bug":"bugs"}</p>
-        </div>)}
-      </section> : <p className={box}>No ranked members this period. <Link className="text-violet-300" to="/challenges">Explore challenges →</Link></p>}
-      <section className={box}>
-        <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-          <h2 className="text-lg font-semibold">Standings · {data.rows.length}</h2>
-          <input type="search" aria-label="Search aliases" placeholder="Search aliases" value={search} className={input+" w-full sm:w-auto"}
-            onChange={e=>{setSearch(e.target.value);setPage(1)}}/>
+  return <main className="qb">
+    <div className="qb-row">
+      <h1>Leaderboard</h1>
+      <button className="qb-button" onClick={reload} disabled={saving}><RefreshCw size={15}/>Refresh</button>
+    </div>
+    <div className="qb-row qb-options">
+      <div className="qb-period" role="group" aria-label="Ranking period">
+        {periods.map(([id,title])=><button key={id} disabled={saving} aria-pressed={period===id}
+          onClick={()=>{if(id!==period){setPeriod(id);setPage(1);setSearch("");setNote("");reload()}}}>{title}</button>)}
+      </div>
+      <p>India time · Weeks start Monday · Equal XP shares a rank</p>
+    </div>
+    {(saving||note)&&<p className="qb-notice" role="status">{saving?"Updating leaderboard…":note}</p>}
+    {!data?<p role={error?"alert":"status"} className="qb-panel">{error||"Loading leaderboard…"}</p>:<>
+      <section className="qb-panel qb-personal" aria-label="Your leaderboard profile">
+        <div className="qb-row">
+          <div className="qb-identity">
+            <i aria-hidden="true">{data.alias?data.alias.slice(0,2).toUpperCase():<Trophy size={24}/>}</i>
+            <div><h2>{data.alias||"Join with an alias"}</h2>
+              <p>{view.mine?"Your standing":data.alias?"Unranked · Earn XP in this period to appear.":"Your scores stay off the board until you join."}</p>
+            </div>
+          </div>
+          {view.mine&&<dl>
+            <div><dt>Rank</dt><dd>#{view.mine.place}</dd></div>
+            <div><dt>Verified bugs</dt><dd>{view.mine.bugs}</dd></div>
+            <div><dt>XP</dt><dd>{view.mine.points}</dd></div>
+          </dl>}
         </div>
-        <table className="w-full text-left text-sm tabular-nums">
-          <thead className="text-zinc-400"><tr><th>Rank</th><th>Alias</th><th className="text-right">Bugs</th><th className="text-right">XP</th></tr></thead>
-          <tbody>{view.rows.map(r=><tr key={r.handle} className={"border-t border-white/10 "+(r.handle===data.alias?"bg-violet-500/15 text-violet-200":"")}>
-            <td className="py-4">#{r.place}</td><td className="max-w-28 wrap-anywhere">{r.handle}{r.handle===data.alias?" (you)":""}</td>
-            <td className="text-right">{r.bugs}</td><td className="text-right font-bold">{r.points}</td></tr>)}</tbody>
-        </table>
-        {!view.rows.length && search && <p className="py-4">No matching aliases.</p>}
-        {view.pages>1 && <div className="mt-4 flex items-center justify-between text-sm">
-          <button className={button} disabled={view.current===1} onClick={()=>setPage(view.current-1)}>Previous</button>
-          {view.current} / {view.pages}
-          <button className={button} disabled={view.current===view.pages} onClick={()=>setPage(view.current+1)}>Next</button>
-        </div>}
+        <details open={!data.alias}>
+          <summary>{data.alias?"Manage alias and visibility":"Choose your alias"}</summary>
+          <p id="qb-consent">Joining shares your alias, rank, verified bug count and XP from past and future practice with signed-in members. Use a nickname without personal details.</p>
+          <form onSubmit={submit}>
+            <input aria-label="Leaderboard alias" aria-describedby="qb-consent" placeholder="e.g. BugScout_17" maxLength={20} value={alias}
+              onChange={e=>setAlias(e.target.value)} disabled={saving} autoComplete="off"/>
+            <button disabled={saving} className="qb-button qb-primary">{data.alias?"Save alias":"Join leaderboard"}</button>
+            {data.alias&&<button type="button" className="qb-button qb-leave" disabled={saving} onClick={()=>void change("")}>Leave leaderboard</button>}
+          </form>
+        </details>
       </section>
+      {data.rows.length===0?<section className="qb-panel qb-empty">
+        <h2>No ranked members this period</h2>
+        <p>Verified reports earn XP. Only members who join and earn XP in this period appear here.</p>
+        <Link to="/challenges">Explore challenges →</Link>
+      </section>:<>
+        <Podium rows={view.top} alias={data.alias}/>
+        <section className="qb-panel qb-list">
+          <div className="qb-row">
+            <h2>Standings <span aria-live="polite">{search.trim()?view.matched+" of ":""}{data.rows.length}</span></h2>
+            <label><Search size={16} aria-hidden="true"/><input type="search" aria-label="Search aliases" placeholder="Search aliases" value={search}
+              onChange={e=>{setSearch(e.target.value);setPage(1)}}/></label>
+          </div>
+          {!view.rows.length?<div className="qb-empty"><p role="status">No matching aliases.</p>
+            <button className="qb-button" onClick={()=>{setSearch("");setPage(1)}}>Clear search</button></div>:
+          <table aria-label="Leaderboard standings">
+            <thead><tr><th scope="col">Rank</th><th scope="col">Alias</th><th scope="col">Bugs</th><th scope="col">XP</th></tr></thead>
+            <tbody>{view.rows.map(r=><tr key={r.handle} data-me={r.handle===data.alias}>
+              <td data-place={r.place}>#{r.place}</td>
+              <th scope="row">{r.handle}{r.handle===data.alias&&<span> (you)</span>}</th>
+              <td>{r.bugs}</td><td>{r.points}</td>
+            </tr>)}</tbody>
+          </table>}
+          {view.pages>1&&<div className="qb-row qb-pages">
+            <button className="qb-button" disabled={view.current===1} onClick={()=>setPage(view.current-1)}>Previous</button>
+            <p aria-live="polite">{view.current} / {view.pages}</p>
+            <button className="qb-button" disabled={view.current===view.pages} onClick={()=>setPage(view.current+1)}>Next</button>
+          </div>}
+        </section>
+      </>}
     </>}
   </main>
+}
+
+function Podium({rows,alias}:{rows:Row[];alias:string|null}){
+  const ranks=[...new Set(rows.map(row=>row.place))]
+  return <section className="qb-podium" aria-label="Top participants" data-count={ranks.length}>
+    {ranks.map(place=>{
+      const group=rows.filter(row=>row.place===place)
+      return <article key={place} data-place={place}>
+        <div className="qb-medal" aria-hidden="true"><Trophy size={24}/></div>
+        <h2>#{place}{group.length>1?" · Shared rank":""}</h2>
+        <ul>{group.map(r=><li key={r.handle}>
+          <strong>{r.handle}{r.handle===alias?" (you)":""}</strong>
+          <p><b>{r.points} XP</b> · {r.bugs} {r.bugs===1?"bug":"bugs"}</p>
+        </li>)}</ul>
+      </article>
+    })}
+  </section>
 }

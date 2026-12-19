@@ -43,7 +43,16 @@ final class MemberFixture {
                   async maybeSingle(){return {data:{display_name:'Tester',avatar:''}}}};
               },
               async rpc(name,args) {
-                if(name==='qa_board' && active())return {data:{alias:null,rows:[]},error:null};
+                if(name==='qa_board' && active()){
+                  const board=JSON.parse(sessionStorage.getItem('test.board')||'{}');
+                  return {data:{alias:board.alias||null,rows:board[args.p_period]||[]},error:null};
+                }
+                if(name==='qa_board_alias' && active()){
+                  const board=JSON.parse(sessionStorage.getItem('test.board')||'{}');
+                  board.alias=args.p_handle;
+                  sessionStorage.setItem('test.board',JSON.stringify(board));
+                  return {error:null};
+                }
                 if(name==='qa_sync_badges' && active())return {error:null};
                 if(name!=='qa_submit'||!active()||args.p_account!==id) throw Error('Unexpected write');
                 const rows=reports();
