@@ -5,6 +5,7 @@ import { supabase } from "../lib/supabase"
 import { summarize, type Dataset } from "./analyticsData"
 import { levelFor } from "./profileTools"
 import "./dashboard.css"
+import {DailyPractice, useDaily} from "./DailyPractice"
 
 type Props = { id: string; name: string; email: string; pendingProfile:boolean; children: ReactNode }
 
@@ -23,6 +24,7 @@ export default function Analytics({id,name,email,pendingProfile,children}: Props
   const [avatar,setAvatar] = useState("")
   const [data,setData] = useState<Dataset | null>(null)
   const [retry,refresh] = useState(0)
+  const practice=useDaily(id,retry)
   const [failed,setFailed] = useState(false)
   useEffect(() => {
     let live = true
@@ -37,6 +39,11 @@ export default function Analytics({id,name,email,pendingProfile,children}: Props
   },[id,retry])
   function reload() { setData(null); setFailed(false); refresh(n=>n+1) }
   const [period,setPeriod] = useState(7)
+  useEffect(()=>{
+    if(data&&!pendingProfile&&window.location.hash==="#daily-practice"){
+      document.getElementById("daily-practice")?.focus()
+    }
+  },[data,pendingProfile])
   if (failed) return <main className="qd">{children}<section className="qd-card" role="alert">
     <h1>Couldn’t load practice data</h1><button className="qd-button" onClick={reload}>Try again</button>
   </section></main>
@@ -45,7 +52,8 @@ export default function Analytics({id,name,email,pendingProfile,children}: Props
     <div className="qd-stats">{[1,2,3,4].map(n=><div key={n} className="qd-loading"/>)}</div>
     <div className="qd-grid"><div className="qd-loading"/><div className="qd-loading"/></div>
   </main>
-  const {labs,entries,completed,streak,next,xp,total,max,days}=summarize(data)
+  const {labs,entries,completed,next,xp,total,max,days}=summarize(data)
+  const streak=practice.daily?.streak
   const level=levelFor(xp)
   const visible=days.slice(-period)
   const peak=Math.max(1,...visible.map(d=>d.xp))
@@ -53,13 +61,13 @@ export default function Analytics({id,name,email,pendingProfile,children}: Props
     ["Total XP",xp,"of "+max+" XP",Zap,"#b596ff"],
     ["Bugs found",entries.length,"of "+total+" defects",Bug,"#6cd8fa"],
     ["Completed",completed,"of "+labs.length+" challenges",CheckCircle2,"#61dfb7"],
-    ["Practice streak",streak,streak===1?"day":"days",Flame,"#ffb57a"]
+    ["Practice streak",streak??"—",streak===undefined?"days · IST":(streak===1?"day":"days")+(practice.daily?.active?" · Today ✓":""),Flame,"#ffb57a"]
   ] as const
   return <main className="qd">
     {children}
     <div className="qd-row qd-intro">
       {avatar && <img width="48" height="48" src={avatar} alt=""/>}
-      <div><h1>Welcome back, {name || email.split("@")[0]}</h1>
+      <div className="q50-welcome"><h1>Welcome back, {name || email.split("@")[0]}</h1>
         <p>Level {level.number} · {level.title} · <Link className="text-violet-300 hover:underline" to="/milestones">View milestones →</Link></p></div>
       <button aria-label="Refresh dashboard" className="qd-refresh" onClick={reload}><RefreshCw size={16}/><span>Refresh</span></button>
     </div>
@@ -67,12 +75,13 @@ export default function Analytics({id,name,email,pendingProfile,children}: Props
       <section key={title} className="qd-card"><div className="qd-row"><span>{title}</span>
         <i style={{color,background:color+"16"}}><Icon size={18}/></i></div>
         <strong>{value}</strong><p>{note}</p></section>)}</div>
+    <DailyPractice key={id} {...practice}/>
     <div className="qd-grid">
       <section className="qd-card">
-        <div className="qd-row qd-wrap"><h2>Practice activity</h2>
+        <div className="qd-row qd-wrap"><h2>Challenge activity</h2>
           <div className="qd-switch">{[7,14].map(n=><button key={n} data-days={n} aria-pressed={period===n} onClick={()=>setPeriod(n)}>{n} days</button>)}</div>
         </div>
-        <p className="qd-total">{visible.reduce((sum,d)=>sum+d.xp,0)} XP earned · Daily totals in IST</p>
+        <p className="qd-total">{visible.reduce((sum,d)=>sum+d.xp,0)} XP earned · {visible.reduce((sum,d)=>sum+d.bugs,0)} verified reports · Last {period} days, IST</p>
         <div className="qd-chart">{visible.map((d,i)=>
           <div key={d.label} role="img" aria-label={d.label+" · "+d.xp+" XP · "+d.bugs+" bugs"} title={d.label+" · "+d.xp+" XP · "+d.bugs+" bugs"}>
             <div className="qd-bar" style={{height:d.xp/peak*100+"%"}}><b>{d.xp}</b></div>
@@ -85,7 +94,7 @@ export default function Analytics({id,name,email,pendingProfile,children}: Props
         </svg>
         <small>{next?next.bugs?"Continue practising":"Up next":"Practice complete"}</small>
         <h2>{next?.title ?? "All challenges complete"}</h2>
-        <p>{next?next.difficulty+" · "+(next.bug_count-next.bugs)+" bugs left · "+(next.max_xp-next.xp)+" XP available":"You found every defect. Revisit any challenge."}</p>
+        <p>{next?next.difficulty+" · "+(next.bug_count-next.bugs)+" bugs left · "+(next.max_xp-next.xp)+" XP available":"Replay any challenge to practise. Each defect earns XP once."}</p>
         <Link className="qd-button" to={next?"/challenges/"+next.id:"/challenges"}>
           {next?next.bugs?"Resume":"Start challenge":"Review challenges"}<ArrowRight size={17}/></Link>
       </section>

@@ -26,6 +26,13 @@ export const exam: Lab = {
   },
 }
 
+export function answerCounts(answers:number[]) {
+  const skipped=questions.filter((_,i)=>answers[i]===-1).length
+  const correct=questions.filter((q,i)=>q.answer===answers[i]).length
+  return {correct,skipped,incorrect:questions.length-skipped-correct}
+}
+
+export type ExamEvent = Run & {snapshot:string}
 export type Session = {
   end: number
   now: number
@@ -35,7 +42,7 @@ export type Session = {
   offline: boolean
   finished: boolean
   score: number
-  events: Run[]
+  events: ExamEvent[]
 }
 export type Action = "start" | "tick" | "previous" | "next" | "flag" | "clear" | "network" | "submit"
   | { go: number } | { choose: number }
@@ -54,7 +61,14 @@ export function step(old: Session, action: Action, now: number): Session {
   if (old.finished) return old
   const s = { ...old, now, answers: [...old.answers], flags: [...old.flags] }
   function record(actual: string, rule = "ok") {
-    s.events = [{ rule, actual }, ...old.events.filter(e => e.rule !== rule)]
+    const count=s.answers.filter(a=>a!==-1).length
+    const flags=s.flags.flatMap((flag,i)=>flag?["Q"+(i+1)]:[])
+    const snapshot=[
+      count+"/5 answered",s.offline?"Offline":"Online",
+      ...questions.map((item,i)=>"Q"+(i+1)+" "+(item.choices[s.answers[i]??-1]??"—")),
+      "Review "+(flags.join(", ")||"none")
+    ].join(" · ")
+    s.events = [{ rule, actual, snapshot }, ...old.events.filter(e => e.rule !== rule)]
     return s
   }
   if (!s.end) {
@@ -66,7 +80,7 @@ export function step(old: Session, action: Action, now: number): Session {
   if (expired || action === "submit") {
     if (!expired && s.offline) return record("Reconnect before manual submission.")
     s.finished = true
-    const correct = questions.filter((q,i) => q.answer === s.answers[i]).length
+    const {correct}=answerCounts(s.answers)
     const prefix = expired ? "Time expired. Auto-submitted." : "Submitted manually."
     if (!expired && s.answers.every(a => a === -1)) return record("Blank attempt submitted manually. Score 0/5.", "blank")
     s.score = correct === 5 ? 4 : correct

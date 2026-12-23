@@ -44,3 +44,11 @@
 .qms-path li+li:before{width:2px;height:calc(100% + 14px);left:17px;top:auto;bottom:50%}
 .qms-path i{margin:0}.qms-head button{font-size:12px;padding:9px 7px}
 }
+
+.q50-awards{display:flex;gap:10px 16px;align-items:center;flex-wrap:wrap;background:linear-gradient(110deg,#302346,#181520);border:1px solid #503d6b;border-radius:16px;padding:18px;margin:0 0 24px}
+.q50-awards svg{color:#ffce76}
+.q50-awards div{flex:1 1 240px}
+.q50-awards strong{font-size:17px}
+.q50-awards a{display:inline-flex;align-items:center;min-height:44px;color:#d9c1ff;font-weight:600}
+.q50-awards a:hover{text-decoration:underline}
+.q50-awards a:focus-visible{outline:3px solid #d9c1ff;outline-offset:3px}

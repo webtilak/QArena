@@ -1,3 +1,4 @@
+import SubmissionLog from "../features/SubmissionLog"
 import { useEffect, useRef, useState } from "react"
 import { Link, useSearchParams } from "react-router-dom"
 import { Download, X } from "lucide-react"
@@ -78,11 +79,14 @@ export default function Reports(){
   const challenges=new Map(rows.map(r=>[r.challenge_id,r.challenge]))
   return <main className="qr">
     <div className="qr-row"><div><h1>My reports</h1><p>Review your submissions and earned XP.</p></div>
-      <button className="qr-export" disabled={!matches.length} onClick={()=>download(matches)}>
+      <button hidden={params.has("attempts")} className="qr-export" disabled={!matches.length} onClick={()=>download(matches)}>
         <Download size={16}/>Export CSV ({matches.length})</button></div>
+    <div className="qa48-row"><Link to="/reports" aria-current={params.has("attempts")?undefined:"page"}>Original reports</Link>
+      <Link to="/reports?attempts=1" aria-current={params.has("attempts")?"page":undefined}>Submission history →</Link></div>
+    {params.has("attempts")&&owner&&<SubmissionLog key={owner} owner={owner}/>}
     {id&&!selected&&<p role="alert">Report unavailable. <button onClick={()=>change({},{replace:true})}>Dismiss</button></p>}
     {selected&&<Detail row={selected} close={close}/>}
-    {!rows.length?<section className="qr-box"><h2>No reports yet</h2><Link to="/challenges">Start a challenge →</Link></section>:
+    {params.has("attempts")?null:!rows.length?<section className="qr-box"><h2>No reports yet</h2><Link to="/challenges">Start a challenge →</Link></section>:
     <section className="qr-box" aria-label="Report history">
       <div className="qr-filters">
         <label>Search<input type="search" placeholder="Bug ID, title or details" value={f.search} onChange={e=>update({search:e.target.value})}/></label>

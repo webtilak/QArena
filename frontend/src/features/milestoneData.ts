@@ -12,7 +12,7 @@ export function collection(entries:Entry[], challenges:Challenge[], streaks:{day
     ["first",{description:"Get your first report verified.",count:bugs,target:1}],
     ["five",{description:"Get five reports verified across any challenges.",count:bugs,target:5}],
     ["one_lab",{description:"Find every defect in one challenge.",count:finished,target:1}],
-    ["streak3",{description:"Get a report verified on three consecutive days (IST).",count:longest,target:3}],
+    ["streak3",{description:"Complete daily practice or get a new report verified on each of three consecutive days (IST).",count:longest,target:3}],
     ["all_round",{description:"Get a report verified in each of the five challenges.",count:attempted,target:5}],
     ["complete",{description:"Find every defect in all five challenges.",count:finished,target:5}]
   ])

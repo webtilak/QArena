@@ -44,6 +44,11 @@ final class MemberFixture {
                 async signOut(){sessionStorage.setItem(key,'no');emit('SIGNED_OUT');return {error:null}}
               },
               from(table) {
+                if(table==='qa_attempts'){
+                  let data=JSON.parse(sessionStorage.getItem('test.attempts')||'[]');
+                  return {select(){return this},eq(key,value){data=data.filter(r=>r[key]===value);return this},
+                    order(){return this},range(a,b){return {data:data.slice(a,b+1),error:null}}};
+                }
                 // Profile editor fixture
                 const data = table==='challenges' ? [{id:'calculator',title:'Calculator',difficulty:'Easy',bug_count:5,max_xp:100}]
                   : sessionStorage.getItem('test.badges') && table==='achievements' ? [{id:'first',title:'First confirmed defect'},{id:'five',title:'Five confirmed defects'}]
@@ -56,6 +61,21 @@ final class MemberFixture {
                   async maybeSingle(){return {data:{display_name:'Tester',avatar:''}}}};
               },
               async rpc(name,args) {
+                if(name==='qa_daily' && active() && args.p_account===id){
+                  const day='2026-12-23', key='test.daily';
+                  const d=JSON.parse(sessionStorage.getItem(key)||'null')||{
+                    day,topic:'Testing',prompt:'Which test checks a specific fix?',
+                    choices:['Load','Retesting','Stress'],last:null,done:false,tries:0,streak:2,best:2,recent:0
+                  };
+                  if(args.p_choice && !d.done){
+                    if(args.p_day!==day)throw Error('Stale practice');
+                    d.last=args.p_choice;
+                    d.tries++;
+                    if(d.last===2)Object.assign(d,{done:true,active:true,streak:3,best:3,recent:1,explanation:'Retest the fix.'});
+                    sessionStorage.setItem(key,JSON.stringify(d));
+                  }
+                  return {data:d,error:null};
+                }
                 if(name==='qa_board' && active()){
                   const board=JSON.parse(sessionStorage.getItem('test.board')||'{}');
                   return {data:{alias:board.alias||null,rows:board[args.p_period]||[]},error:null};
@@ -67,6 +87,22 @@ final class MemberFixture {
                   return {error:null};
                 }
                 if(name==='qa_sync_badges' && active())return {error:null};
+                if(name==='qa_file_report' && active() && args.p_account===id){
+                  const d=args.p_details, rows=reports(), now=new Date().toISOString();
+                  const attempts=JSON.parse(sessionStorage.getItem('test.attempts')||'[]');
+                  const ticket=1001+attempts.length;
+                  const original=rows.find(r=>r.rule===d.expected);
+                  const outcome=d.steps.length<12||d.expected!=='difference'?'Rejected':original?'Duplicate':'Accepted';
+                  const feedback=outcome==='Rejected'?'Check your inputs and steps.':original?'Already reported. No extra XP.':'Defect verified.';
+                  const report_id=outcome==='Rejected'?null:original?.id||'demo-'+ticket;
+                  if(outcome==='Accepted'){
+                    rows.push({...d,id:report_id,rule:d.expected,challenge_id:args.p_lab,verified_at:now,created_at:now});
+                    sessionStorage.setItem('test.reports',JSON.stringify(rows));
+                  }
+                  attempts.unshift({ticket,outcome,feedback,user_id:id,details:d,challenge_id:args.p_lab,report_id,created_at:now});
+                  sessionStorage.setItem('test.attempts',JSON.stringify(attempts));
+                  return {data:{ticket,outcome,feedback},error:null};
+                }
                 if(name!=='qa_submit'||!active()||args.p_account!==id) throw Error('Unexpected write');
                 const rows=reports();
                 if(rows.some(r=>r.rule===args.p_expected)) return {data:false};

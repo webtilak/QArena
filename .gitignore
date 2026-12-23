@@ -23,3 +23,33 @@ test-output/
 
 # IDE files
 .idea/
+# QArena local development artifacts
+/QArena-Step*/
+/QArena-Step*.zip
+/QArena-Step*.patch
+/QArena-Step*.sh
+
+# Dependencies and generated builds
+node_modules/
+dist/
+target/
+
+# Automation testing results
+allure-results/
+allure-report/
+cross-browser-results/
+playwright-report/
+test-results/
+
+# Local environment configuration
+.env
+.env.*
+!.env.example
+!.env.*.example
+
+# Temporary logs
+*.log
+
+# Operating system files
+.DS_Store
+Thumbs.db

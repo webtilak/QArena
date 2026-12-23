@@ -4,6 +4,10 @@ import { cart } from "./cart"
 import { exam } from "./exam"
 
 const labs = new Map<string,Lab>([login,registration,calculator,cart,exam].map(lab=>[lab.storage.split(".")[1]!,lab]))
+export function expectedLabel(lab:string,key:string){
+  const rules=labs.get(lab)?.rules
+  return rules&&Object.prototype.hasOwnProperty.call(rules,key)?rules[key]:key
+}
 export type SavedReport = {
   id:string; title:string; severity:string; priority:string; steps:string; actual:string
   rule:string; challenge_id:string; created_at:string; verified_at:string|null

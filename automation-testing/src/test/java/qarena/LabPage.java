@@ -28,6 +28,10 @@ final class LabPage {
     }
     void reportDifference() {
         field("title").fill("Subtraction drops the negative sign");
+        page.locator(".qw-report textarea[name=description]").fill("Negative results are incorrectly displayed as positive.");
+        field("conditions").fill("Calculator reset");
+        field("module").selectOption("Calculation");
+        field("environment").selectOption("Desktop");
         field("severity").selectOption("High");
         field("priority").selectOption("P2 · High");
         field("steps").fill("Enter 5 and 10, choose Subtract and click Calculate. Expected 5 - 10 = -5 but got 5.");

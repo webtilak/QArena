@@ -43,6 +43,7 @@ export default function Milestones(){
   if(!data)return <main className="qms" aria-busy="true"><p role="status">Loading milestones…</p><div className="qd-loading"/></main>
   const {xp,badges}=data
   const level=levelFor(xp)
+  const start=levels[level.number-1]?.xp??0
   const earned=badges.filter(b=>b.date).length
   const locked=badges.length-earned
   const visible=badges.filter(b=>filter==="All"||(filter==="Earned"?!!b.date:!b.date))
@@ -52,6 +53,9 @@ export default function Milestones(){
     <section className="qms-path" aria-label="Level progression">
       <small>Level {level.number} · {level.title}</small>
       <h2 data-testid="milestone-xp">{xp} XP earned</h2>
+      {level.next&&<div className="mt-3 text-sm text-violet-200" data-testid="level-progress">
+        This level · {xp-start} / {level.next.xp-start} XP
+      </div>}
       {level.next && <progress aria-label="Progress to next level" max={100} value={level.progress}
         style={{display:"block",width:"100%",maxWidth:420,height:8,margin:"12px 0",accentColor:"#c4a9ff"}}/>}
       <p>{level.next?(level.next.xp-xp)+" XP to "+level.next.title:"Highest level reached"}</p>
@@ -60,6 +64,11 @@ export default function Milestones(){
         <span>{l.title}</span><small>{level.number===i+1 ? "Current · "+xp+" XP" : i===0 ? "Starting level" : xp>=l.xp ? "Reached" : "Unlock at "+l.xp+" XP"}</small>
       </li>)}</ol>
     </section>
+    {!level.next&&badges.length>0&&locked===0&&<div className="q50-awards">
+      <Trophy size={23} aria-hidden="true"/>
+      <div><strong>All {earned} badges earned</strong><p>Keep your streak going with a new question each day.</p></div>
+      <Link to="/dashboard#daily-practice">Daily practice →</Link>
+    </div>}
     <div className="qms-head"><h2>Badge collection</h2>
       <div role="group" aria-label="Filter badges">{tabs.map((t,i)=><button key={t} aria-pressed={t===filter} onClick={()=>setFilter(t)}>{t} ({[badges.length,earned,locked][i]})</button>)}</div>
     </div>
@@ -71,6 +80,7 @@ export default function Milestones(){
           <h3>{b.title}</h3><p>{b.goal?.description}</p>
           <footer>{b.date?<time dateTime={b.date}>Awarded {dateFormat.format(new Date(b.date))}</time>:b.goal?
             <><progress aria-label={b.title} value={b.count} max={b.goal.target}/><span>{b.count} / {b.goal.target}</span></>:"Progress unavailable"}</footer>
+          {b.id==="streak3"&&!b.date&&<Link className="mt-3 inline-block text-violet-300 underline" to="/dashboard#daily-practice">Try daily practice →</Link>}
         </article>
       })}
     </div>

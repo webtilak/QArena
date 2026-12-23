@@ -1,0 +1,33 @@
+.qd .q49{margin:0 0 16px;background:linear-gradient(118deg,#211936 0%,#141320 68%);border-color:#443560}
+.q49 h2,.q49-options label{display:flex;align-items:center;gap:10px}
+.q49 h2 svg{color:#c4a6ff}
+.q49 fieldset{min-width:0;border:0;padding:0;margin:18px 0 0}
+.q49 legend{font-size:16px;font-weight:600;line-height:1.45;max-width:100%}
+.q49-options{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-top:13px}
+.q49-options label{padding:12px 14px;border:1px solid #494158;border-radius:12px;background:#14121f;min-height:52px;cursor:pointer;line-height:1.45}
+.q49-options input{accent-color:#b692ff;flex:none;width:16px;height:16px}
+.q49 fieldset:disabled label{cursor:default}
+.q49 fieldset:enabled label:hover,.q49-options label[data-picked=true]{background:#322358;border-color:#bb9aff}
+.q49-options label:focus-within,.q49 button:focus-visible{outline:3px solid #d3bdff;outline-offset:3px}
+.q49-foot,.q49 [role=alert]{margin-top:16px}
+.q49 .q49-retry{color:#ffcb8c;margin-top:12px}
+.q49 [role=alert] button{text-decoration:underline;color:#dbc6ff;padding:6px}
+.q49 .qd-button{margin:0;background:#7542e1;color:white;cursor:pointer}
+.q49 .qd-button:disabled{background:#433b58;color:#c9c2da;cursor:default}
+.q49 .qd-button:enabled:hover{background:#6332cf}
+@media(max-width:840px){.q49-options{grid-template-columns:minmax(0,1fr)}.q49-options label{min-height:44px}}
+
+.qd .qd-intro,#daily-practice,.q50-done summary{scroll-margin-top:96px}
+.qd .qd-intro{padding-top:8px}
+.q50-welcome{min-width:0;overflow-wrap:anywhere}
+.q50-done{display:flex;align-items:center;flex-wrap:wrap;gap:8px 20px;margin-top:12px}
+.q50-done>div{flex:1 1 310px}
+.q50-done strong{display:flex;align-items:center;gap:8px;color:#8af2ce}
+.qd .q50-done details{border:0;max-width:100%}
+.qd .q50-done details[open]{flex-basis:100%}
+.qd .q50-done summary{width:fit-content;min-height:44px;padding:5px 14px;border:1px solid #574773;border-radius:10px;color:#e1d4ff}
+.qd .q50-done .q50-review{margin:8px 0 0}
+.q50-review h3{font-weight:600}
+.q50-review b{display:block;color:#97efd3;margin-bottom:4px}
+.q50-done summary:focus-visible,#daily-practice:focus-visible{outline:3px solid #cdadff;outline-offset:3px}
+@media(prefers-reduced-motion:reduce){.qd .qd-bar,.qd summary:before{transition:none;animation:none}}

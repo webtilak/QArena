@@ -40,7 +40,7 @@ public class WorkspaceTest {
                 lab.subtract();
                 lab.reportDifference();
                 assertThat(page.locator("#qw-complete")).containsText("100 XP earned");
-                assertThat(page.locator("#qw-complete a")).hasAttribute("href","/challenges/cart");
+                assertThat(page.locator("#qw-complete a:has-text('Next')")).hasAttribute("href","/challenges/cart");
                 assertThat(lab.field("title")).hasValue("");
                 page.reload();
                 assertThat(lab.count()).hasAttribute("value","5");

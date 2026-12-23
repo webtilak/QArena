@@ -1,0 +1,25 @@
+.qa48{background:linear-gradient(125deg,#201937,#141422 75%);border:1px solid #42365d;border-radius:15px;padding:16px;color:#ede9fe;line-height:1.6;min-width:0;overflow-wrap:anywhere;font-size:14px}
+.qa48 header,.qa48-row{display:flex;gap:12px;align-items:center;justify-content:space-between;flex-wrap:wrap}
+.qa48 b,.qa48 a,.qa48 dt,.qa48-row a{color:#c4acff;font-weight:600}
+.qa48 a,.qa48 img{display:block;margin-top:12px;max-width:100%}
+.qa48 button,.qa48 select{border:1px solid #584678;background:#19172a;padding:8px 12px;border-radius:10px;color:#edeaff}
+.qa48 button:disabled{opacity:.45}
+.qa48 button:hover,.qa48 select:hover{border-color:#ab89fc}
+.qa48 p,.qa48 small,.qa48-hint{color:#c7c2d5;font-size:13px;margin:6px 0}
+.qa48 details{padding:16px 0;border-top:1px solid #ffffff21}
+.qa48 summary{cursor:pointer;font-weight:550}
+.qa48 [data-result]{border-radius:8px;background:#342a50;color:#d4c4ff;padding:4px 8px;font-size:12px;display:inline-block;margin:3px}
+.qa48 [data-result=Accepted]{background:#123b34;color:#8ff1ce}
+.qa48 [data-result=Duplicate]{background:#493416;color:#ffda92}
+.qa48 [data-result=Rejected]{background:#471f32;color:#ffb5cb}
+.qa48 dl{display:grid;gap:12px;margin:14px 0;white-space:pre-wrap}
+.qa48 input[type=file]{max-width:100%;display:block;margin-top:8px}
+.qa48 input::file-selector-button{padding:7px;border-radius:7px;background:#46346d;margin-right:8px}
+.qa48-row,.log48{margin:16px 0}
+.qa48-row{font-size:14px}
+.qw .qa48-step{font-weight:650;color:#cab6ff;border-bottom:1px solid #ffffff1f;padding-bottom:8px}
+
+.qr .qr-export[hidden]{display:none}
+.qa48-row [aria-current=page]{color:white;border-bottom:2px solid #a685ff}
+.log48 button{margin:8px 0}
+.log48 summary:focus-visible,.qa48 a:focus-visible{outline:2px solid #b79aff;outline-offset:4px}

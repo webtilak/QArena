@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react"
 import ChallengeLab from "../features/ChallengeLab"
-import { exam, fresh, questions, rewards, seconds, step, type Action } from "../features/exam"
+import { answerCounts, exam, fresh, questions, rewards, seconds, step, type Action } from "../features/exam"
 
 const btn = "rounded-lg border border-white/20 px-3 py-2 text-sm hover:bg-violet-500/15 disabled:opacity-40"
 const primary = "rounded-lg bg-violet-600 px-4 py-2 font-medium hover:bg-violet-500 disabled:opacity-40"
@@ -26,6 +26,7 @@ export default function ExamChallenge() {
   const left = seconds(s)
   const time = [Math.floor(left / 60), left % 60].map(n => String(n).padStart(2,"0")).join(":")
   const q = questions[s.index]!
+  const counts=answerCounts(s.answers)
   const observation = s.events.find(e => e.rule === selected) ?? s.events[0]
   return (
     <ChallengeLab lab={exam} title="Online Examination" category="System testing" difficulty="Hard"
@@ -68,6 +69,7 @@ export default function ExamChallenge() {
       </>}
       {s.finished && <div className="rounded-xl bg-white/5 p-4 text-sm">
         <strong>Score {s.score}/5</strong>
+        <p className="q50-counts" data-testid="exam-counts">{counts.correct} correct · {counts.incorrect} incorrect · {counts.skipped} skipped</p>
         {questions.map((item,i) => <p key={i}>Q{i+1} · {item.choices[s.answers[i] ?? -1] ?? "Skipped"} · {s.answers[i] === item.answer ? "Correct" : "0 marks"}</p>)}
       </div>}
       {observation && <label className="block text-sm">Observation history
@@ -75,6 +77,12 @@ export default function ExamChallenge() {
           {s.events.map(e => <option key={e.rule} value={e.rule}>{e.actual}</option>)}
         </select>
       </label>}
+      {observation&&<div className="q50-event" data-testid="exam-event">
+        <b>{observation===s.events[0]?"Latest observation":"Earlier observation"}</b>
+        <p>{observation.actual}</p>
+        <small>At the time of this action · {observation.snapshot}</small>
+      </div>}
+      <input type="hidden" name="eventSnapshot" value={observation?.snapshot??""}/>
       <input type="hidden" name="eventRule" value={observation?.rule ?? "ok"}/>
       <input type="hidden" name="eventText" value={observation?.actual ?? ""}/>
     </ChallengeLab>
