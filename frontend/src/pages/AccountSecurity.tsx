@@ -1,3 +1,4 @@
+import { Authenticator } from "./Authenticator"
 import { useRef, useState, type SyntheticEvent } from "react"
 import { supabase } from "../lib/supabase"
 import { useAccount } from "../features/useAccount"
@@ -73,6 +74,8 @@ export default function AccountSecurity({busy,setBusy,setDirty}:Props){
       <div><dt>Registered email</dt><dd>{user.email||"Unavailable"}</dd></div>
       <div><dt>Sign-in methods</dt><dd>{methods.label}</dd></div>
     </dl>
+    <h3>Google Authenticator</h3>
+    {!open && <Authenticator user={user} backup/>}
     <h3>Password</h3>
     {methods.google&&<p>Your Google password is managed in <a href="https://myaccount.google.com/security" target="_blank" rel="noopener noreferrer">Google Account security ↗</a>.</p>}
     {!methods.password&&!methods.google&&<p>Manage your password with your sign-in provider.</p>}

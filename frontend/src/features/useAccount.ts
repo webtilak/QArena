@@ -2,6 +2,9 @@ import { createContext, useContext, useEffect, useState } from "react"
 import type { User } from "@supabase/supabase-js"
 import { supabase } from "../lib/supabase"
 
+import { recoveryPage } from "./recovery"
+
+export type Step = "enroll" | "challenge" | "birthday" | "ready"
 type Account = User | null | undefined
 // Distinguish the member's Log out action from a session expiring in the background.
 export const LogoutIntent = createContext<(pending: boolean) => void>(() => {})
@@ -11,12 +14,14 @@ export function useAccount() { return useContext(AccountContext) }
 // Mounted once above the routes. No page can opt itself into a guest session.
 export function useVerifiedAccount() {
   const [user, setUser] = useState<Account>(undefined)
+  const [step, setStep] = useState<Step>("enroll")
   const [failed, setFailed] = useState(false)
   useEffect(() => {
     const client = supabase
     if (!client) { setUser(null); return }
     let revision = 0
     let current = ""
+    let token = ""
     let verifying = ""
     let task = 0
     let timeout = 0
@@ -29,7 +34,9 @@ export function useVerifiedAccount() {
     timeout = window.setTimeout(expire, 12000)
     const { data } = client.auth.onAuthStateChange((event, session) => {
       const id = session?.user.id
-      if (id && (current === id || verifying === id) && event !== "SIGNED_OUT") return
+      if (id && (current === id || verifying === id) && token === session?.access_token &&
+          event !== "SIGNED_OUT" && event !== "MFA_CHALLENGE_VERIFIED") return
+      token = session?.access_token ?? ""
       const ticket = ++revision
       window.clearTimeout(task)
       window.clearTimeout(timeout)
@@ -47,17 +54,37 @@ export function useVerifiedAccount() {
         try {
           const result = await client.auth.getUser()
           if (revision !== ticket) return
-          window.clearTimeout(timeout)
-          verifying = ""
+
           const member = result.data.user
           if (result.error && ![401,403].includes(result.error.status ?? 0)) {
             expire()
             return
           }
           if (result.error || !member || member.id !== id || member.is_anonymous) {
+            window.clearTimeout(timeout)
+            verifying = ""
             setUser(null)
             return
           }
+          const factors = member.factors?.filter(f => f.factor_type === "totp" && f.status === "verified") ?? []
+          let next: Step = "enroll"
+          if (factors.length) {
+            const level = await client.auth.mfa.getAuthenticatorAssuranceLevel()
+            if (level.error) throw level.error
+            next = "challenge"
+            if (level.data.currentLevel === "aal2") {
+              next = "ready"
+              if (!recoveryPage) {
+                const registered = await client.rpc("qa_registered")
+                if (registered.error || typeof registered.data !== "boolean") throw new Error("Registration unavailable")
+                if (!registered.data) next = "birthday"
+              }
+            }
+          }
+          if (revision !== ticket) return
+          window.clearTimeout(timeout)
+          verifying = ""
+          setStep(next)
           current = id
           setUser(member)
         } catch {
@@ -72,5 +99,5 @@ export function useVerifiedAccount() {
       data.subscription.unsubscribe()
     }
   }, [])
-  return { user, failed }
+  return { user, failed, step }
 }

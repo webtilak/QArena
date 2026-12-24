@@ -53,3 +53,8 @@ test-results/
 # Operating system files
 .DS_Store
 Thumbs.db
+
+# Local database archives and incomplete encrypted streams
+*.dump
+*.dump.gpg
+application.partial

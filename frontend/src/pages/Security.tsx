@@ -1,0 +1,116 @@
+import { useState, type SyntheticEvent } from "react"
+import type { User } from "@supabase/supabase-js"
+import type { Step } from "../features/useAccount"
+import { supabase } from "../lib/supabase"
+import { Authenticator } from "./Authenticator"
+import { Panel } from "./AccountPages"
+
+const field = "mt-2 block w-full rounded-xl border border-white/15 bg-black/30 p-3 text-white focus:outline-violet-400"
+const button = "w-full rounded-xl bg-violet-600 p-3 font-semibold hover:bg-violet-500 disabled:opacity-50"
+const login = <a className="block text-center text-violet-300" href="/login">Return to login</a>
+
+function SecurityForm({mode, onReset}: {onReset?:()=>void; mode: "forgot" | "reset" | "birthday"}) {
+  const [busy, lock] = useState(false)
+  const [message, tell] = useState("")
+  const [done, finish] = useState(false)
+  const [today] = useState(() => new Intl.DateTimeFormat("sv-SE",{timeZone:"Asia/Kolkata"}).format(new Date()))
+  async function submit(e: SyntheticEvent<HTMLFormElement>) {
+    e.preventDefault()
+    if (!supabase || busy) return
+    const form = e.currentTarget
+    const data = new FormData(form)
+    const read = (name:string) => String(data.get(name) ?? "")
+    lock(true)
+    tell("")
+    try {
+      if (mode === "forgot") {
+        const {error} = await supabase.auth.resetPasswordForEmail(read("email").trim(), {
+          redirectTo: window.location.origin + "/reset-password",
+        })
+        if (error && (error.status === 429 || !error.status || error.status >= 500)) {
+          return tell("Couldn’t send a link right now. Wait a few minutes and try again.")
+        }
+        form.reset()
+        finish(true)
+      } else if (mode === "birthday") {
+        const date = read("birthday")
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || date > today) return tell("Enter a valid date of birth.")
+        const {error} = await supabase.rpc("qa_register_birth_date",{p_birth_date:date})
+        if (error) return tell("Couldn’t save your birth date. Check the date and try again.")
+        window.location.replace("/dashboard")
+      } else {
+        const password = read("password")
+        if (password !== read("confirm")) return tell("The passwords do not match.")
+        const {error} = await supabase.auth.updateUser({password})
+        if (error) return tell(error.code === "same_password" || error.code === "weak_password"
+          ? "Choose a stronger password you haven’t used before." : "Couldn’t reset your password. Request a new link and try again.")
+        form.reset()
+        onReset?.()
+      }
+    } catch { tell("Connection failed. Check your connection and try again.") }
+    finally { lock(false) }
+  }
+  const titles = {forgot:"Forgot password?",reset:"Choose a new password",birthday:"Complete registration"}
+  return <Panel title={done ? "Check your email" : titles[mode]}>
+    {done ? <p>If this email is registered, look for a reset link in your inbox or spam folder. Only use the newest link.</p> :
+    <form onSubmit={submit} className="space-y-5 text-sm">
+      {mode === "forgot" ? <>
+        <p>Enter the email you use for QArena. We’ll send a password reset link.</p>
+        <label className="block">Registered email<input className={field} name="email" type="email" autoComplete="email" required/></label>
+      </> : mode === "birthday" ? <>
+        <p>Your date of birth is private. It won’t appear on your profile or the leaderboard.</p>
+        <label className="block">Date of birth<input className={field+" [color-scheme:dark]"} type="date"
+          name="birthday" autoComplete="bday" min="0001-01-01" max={today} required/></label>
+      </> : <>
+        <p>Choose a unique password with at least 8 characters.</p>
+        <label className="block">New password<input className={field} type="password" name="password" autoComplete="new-password" minLength={8} required/></label>
+        <label className="block">Confirm new password<input className={field} type="password" name="confirm" autoComplete="new-password" minLength={8} required/></label>
+      </>}
+      <button className={button} disabled={busy}>{busy ? "Please wait…" :
+        mode === "forgot" ? "Send reset link" : mode === "birthday" ? "Finish registration" : "Reset password"}</button>
+    </form>}
+    <p role="status" className="text-violet-200">{message}</p>
+    {mode !== "birthday" && login}
+  </Panel>
+}
+
+type Props = {user:User|null; step:Step; recovery:boolean; validLink:boolean}
+export default function Security({user,step,recovery,validLink}:Props) {
+  const [reset, setReset] = useState("")
+  async function completeReset() {
+    setReset("Signing out…")
+    try {
+      const result = await supabase?.auth.signOut({scope:"global"})
+      if (result?.error) throw result.error
+      setReset("Sign in again with your new password and authenticator.")
+    } catch { setReset("Couldn’t sign out all devices. Review your other sessions.") }
+  }
+  const [error, setError] = useState(false)
+  async function leave() {
+    try {
+      const result = await supabase?.auth.signOut({scope:"local"})
+      if (result?.error) throw result.error
+      window.location.replace("/login")
+    } catch { setError(true) }
+  }
+  if (!supabase) return <Panel title="Account service unavailable">{login}</Panel>
+  if (reset) return <Panel title="Password updated"><p role="status">{reset}</p>{login}</Panel>
+  if (recovery && (!validLink || !user)) return <Panel title="Reset link unavailable">
+    <p>This link is invalid or has expired.</p>
+    <a className="text-violet-300" href="/forgot-password">Request a new link</a>
+  </Panel>
+  if (!user) return <SecurityForm mode="forgot"/>
+  if (recovery && step === "ready") return <SecurityForm key="reset" mode="reset" onReset={completeReset}/>
+  return <>
+    {step === "birthday" ? <SecurityForm key="birthday" mode="birthday"/> :
+      <Panel title={step === "enroll" ? "Protect your account" : "Verify your sign-in"}>
+        <p className="break-all text-sm text-zinc-300">{user.email}</p>
+        <Authenticator user={user}/>
+        {step === "challenge" && <p className="text-sm text-zinc-400">Lost your phone? Use your backup device. Resetting your password keeps two-step verification on.</p>}
+      </Panel>}
+    <div className="pb-10 text-center">
+      <button onClick={leave} className="text-violet-300">Sign out</button>
+      {error && <p role="alert">Couldn’t sign out. Try again.</p>}
+    </div>
+  </>
+}

@@ -9,7 +9,7 @@ import { authMessage, checkForm, displayName } from "../features/account"
 
 const field = "mt-2 block w-full rounded-xl border border-white/15 bg-black/30 p-3 text-white focus:outline-violet-400"
 const button = "w-full rounded-xl bg-violet-600 p-3 font-semibold hover:bg-violet-500 disabled:opacity-50"
-function Panel({ title, children }: { title: string; children: ReactNode }) {
+export function Panel({ title, children }: { title: string; children: ReactNode }) {
   return <main className="mx-auto max-w-lg px-5 py-14">
     <Link to="/" className="mb-5 inline-flex text-sm text-violet-300 hover:text-violet-200">← Back to QArena</Link>
     <section className="space-y-6 rounded-3xl border border-white/10 bg-[#111114] p-6 text-white sm:p-9">
@@ -83,6 +83,7 @@ function Credentials({ register }: { register: boolean }) {
 
   return <Panel title={register ? "Create your account" : "Welcome back"}>
     <p className="text-sm leading-6 text-zinc-400">Use your own account here. Only enter dummy data in the practice challenges.</p>
+    {register && <p className="text-sm text-violet-200">Next, verify your account, set up Google Authenticator and enter your date of birth to finish registration.</p>}
     <button type="button" disabled={busy} onClick={googleLogin}
       className="flex w-full items-center justify-center gap-3 rounded-xl bg-white px-4 py-3 font-medium text-zinc-900 hover:bg-zinc-100 disabled:opacity-60">
       Continue with Google
@@ -99,6 +100,7 @@ function Credentials({ register }: { register: boolean }) {
         <button type="button" className="absolute right-3 bottom-3 text-zinc-300" onClick={() => setShow(!show)}
           aria-label={show ? "Hide password" : "Show password"}>{show ? <EyeOff size={20}/> : <Eye size={20}/>}</button>
       </div>
+      {!register && <Link to="/forgot-password" className="block text-right text-violet-300 hover:underline">Forgot password?</Link>}
       {register && <label className="block">Confirm password<input className={field} name="confirm" autoComplete="new-password" type="password" required/></label>}
       {register && <p className="text-zinc-400">Choose a unique password of at least 8 characters.</p>}
       <button disabled={busy} className={button}>{busy ? <Loading label="Please wait…" /> : register ? "Create account" : "Log in"}</button>

@@ -11,7 +11,7 @@ final class MemberFixture {
         String module = """
             const id = '00000000-0000-4000-8000-000000000001';
             const provider=sessionStorage.getItem('test.provider')||'email';
-            const user = {id,app_metadata:{provider,providers:[provider]}, email:'qa@example.invalid',user_metadata:{display_name:'Tester'}};
+            const user = {id,factors:[{id:'device',factor_type:'totp',status:'verified'}],app_metadata:{provider,providers:[provider]}, email:'qa@example.invalid',user_metadata:{display_name:'Tester'}};
             const key = 'test.session';
             if (sessionStorage.getItem(key) === null) sessionStorage.setItem(key, 'INITIAL');
             const active = () => sessionStorage.getItem(key) === 'yes';
@@ -20,6 +20,7 @@ final class MemberFixture {
             const reports = () => JSON.parse(sessionStorage.getItem('test.reports') || '[]');
             export const supabase = {
               auth: {
+                mfa:{async getAuthenticatorAssuranceLevel(){return {data:{currentLevel:'aal2'},error:null}}},
                 onAuthStateChange(cb) {
                   listeners.add(cb);
                   cb('INITIAL_SESSION',active()?{user}:null);
@@ -61,6 +62,7 @@ final class MemberFixture {
                   async maybeSingle(){return {data:{display_name:'Tester',avatar:''}}}};
               },
               async rpc(name,args) {
+                if(name==='qa_registered')return {data:true,error:null};
                 if(name==='qa_daily' && active() && args.p_account===id){
                   const day='2026-12-23', key='test.daily';
                   const d=JSON.parse(sessionStorage.getItem(key)||'null')||{
