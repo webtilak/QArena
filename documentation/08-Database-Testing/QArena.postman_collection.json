@@ -1,0 +1,516 @@
+{
+  "info": {
+    "name": "QArena | Staging API checks 1.0",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
+    "description": "Staging only. Run API-01 first. No report creation or answer submissions. Use a private local environment."
+  },
+  "event": [
+    {
+      "listen": "prerequest",
+      "script": {
+        "type": "text/javascript",
+        "exec": [
+          "const val=k=>pm.environment.get(k)||\"\";",
+          "const ref=val('staging_ref'), key=val('publishable_key'), token=val('member_token'), id=val('member_id');",
+          "if(!/^[a-z0-9]{20}$/.test(ref)||ref.startsWith('alxabw') && ref.endsWith('labvl')||!/^sb_publishable_[A-Za-z0-9_-]+$/.test(key)||!/^[-a-zA-Z0-9_]+\\.[-a-zA-Z0-9_]+\\.[-a-zA-Z0-9_]+$/.test(token)||!/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(id)){",
+          "  console.error('Check the staging reference, publishable key, member token and UUID locally.');",
+          "  pm.execution.skipRequest();",
+          "} else {",
+          "  pm.variables.set('qa_host',ref+'.supabase.co');",
+          "  pm.variables.set('qa_key',key);",
+          "  pm.variables.set('qa_token',token);",
+          "  pm.variables.set('qa_id',id);",
+          "}"
+        ]
+      }
+    }
+  ],
+  "item": [
+    {
+      "name": "API-01  Member session",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "apikey",
+            "value": "{{qa_key}}"
+          },
+          {
+            "key": "Authorization",
+            "value": "Bearer {{qa_token}}"
+          },
+          {
+            "key": "Accept",
+            "value": "application/json"
+          }
+        ],
+        "url": "https://{{qa_host}}/auth/v1/user"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('HTTP 200 and expected JSON contract',function(){",
+              " pm.expect(pm.response.code).to.eql(200);",
+              " const d=pm.response.json(), id=pm.variables.get('qa_id');",
+              " const ok=(condition,label)=>{if(!condition)throw new Error(label);};",
+              " ok(d.id===id && d.is_anonymous!==true,'Use the matching staging member');",
+              "});"
+            ]
+          }
+        }
+      ],
+      "response": []
+    },
+    {
+      "name": "API-02  Catalogue and reward limits",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "apikey",
+            "value": "{{qa_key}}"
+          },
+          {
+            "key": "Authorization",
+            "value": "Bearer {{qa_token}}"
+          },
+          {
+            "key": "Accept",
+            "value": "application/json"
+          }
+        ],
+        "url": "https://{{qa_host}}/rest/v1/challenges?select=id,bug_count,max_xp"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('HTTP 200 and expected JSON contract',function(){",
+              " pm.expect(pm.response.code).to.eql(200);",
+              " const d=pm.response.json(), id=pm.variables.get('qa_id');",
+              " const ok=(condition,label)=>{if(!condition)throw new Error(label);};",
+              " const limits={login:[5,100],registration:[5,100],calculator:[5,100],cart:[8,250],exam:[7,400]};",
+              "ok(Array.isArray(d)&&d.length===5&&new Set(d.map(x=>x.id)).size===5&&d.every(x=>limits[x.id]&&limits[x.id][0]===x.bug_count&&limits[x.id][1]===x.max_xp),'Catalogue differs');",
+              "});"
+            ]
+          }
+        }
+      ],
+      "response": []
+    },
+    {
+      "name": "API-03  Own profile",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "apikey",
+            "value": "{{qa_key}}"
+          },
+          {
+            "key": "Authorization",
+            "value": "Bearer {{qa_token}}"
+          },
+          {
+            "key": "Accept",
+            "value": "application/json"
+          }
+        ],
+        "url": "https://{{qa_host}}/rest/v1/profiles?select=user_id&user_id=eq.{{qa_id}}"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('HTTP 200 and expected JSON contract',function(){",
+              " pm.expect(pm.response.code).to.eql(200);",
+              " const d=pm.response.json(), id=pm.variables.get('qa_id');",
+              " const ok=(condition,label)=>{if(!condition)throw new Error(label);};",
+              " ok(Array.isArray(d)&&d.length===1&&d[0].user_id===id,'Missing or unexpected profile');",
+              "});"
+            ]
+          }
+        }
+      ],
+      "response": []
+    },
+    {
+      "name": "API-04  Personal XP",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "apikey",
+            "value": "{{qa_key}}"
+          },
+          {
+            "key": "Authorization",
+            "value": "Bearer {{qa_token}}"
+          },
+          {
+            "key": "Accept",
+            "value": "application/json"
+          }
+        ],
+        "url": "https://{{qa_host}}/rest/v1/xp_transactions?select=user_id,report_id,challenge_id,xp&user_id=eq.{{qa_id}}"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('HTTP 200 and expected JSON contract',function(){",
+              " pm.expect(pm.response.code).to.eql(200);",
+              " const d=pm.response.json(), id=pm.variables.get('qa_id');",
+              " const ok=(condition,label)=>{if(!condition)throw new Error(label);};",
+              " ok(Array.isArray(d)&&new Set(d.map(x=>x.report_id)).size===d.length&&d.every(x=>x.user_id===id&&x.report_id&&Number.isInteger(x.xp)&&x.xp>0),'Unexpected XP row');",
+              "const total=d.reduce((n,x)=>n+x.xp,0);ok(total<=950&&d.length<=30,'XP or report limit exceeded');pm.test('Personal XP = '+total,()=>{});",
+              "});"
+            ]
+          }
+        }
+      ],
+      "response": []
+    },
+    {
+      "name": "API-05  Recent report receipts",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "apikey",
+            "value": "{{qa_key}}"
+          },
+          {
+            "key": "Authorization",
+            "value": "Bearer {{qa_token}}"
+          },
+          {
+            "key": "Accept",
+            "value": "application/json"
+          }
+        ],
+        "url": "https://{{qa_host}}/rest/v1/qa_attempts?select=user_id,ticket,outcome,report_id&order=ticket.desc&limit=50"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('HTTP 200 and expected JSON contract',function(){",
+              " pm.expect(pm.response.code).to.eql(200);",
+              " const d=pm.response.json(), id=pm.variables.get('qa_id');",
+              " const ok=(condition,label)=>{if(!condition)throw new Error(label);};",
+              " ok(Array.isArray(d)&&d.every((x,i)=>x.user_id===id&&['Accepted','Duplicate','Rejected'].includes(x.outcome)&&(i===0||x.ticket<d[i-1].ticket)&&(x.outcome==='Rejected'?x.report_id===null:!!x.report_id)),'Receipt ownership, ordering or report link differs');",
+              "});"
+            ]
+          }
+        }
+      ],
+      "response": []
+    },
+    {
+      "name": "API-06  Practice history",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "apikey",
+            "value": "{{qa_key}}"
+          },
+          {
+            "key": "Authorization",
+            "value": "Bearer {{qa_token}}"
+          },
+          {
+            "key": "Accept",
+            "value": "application/json"
+          }
+        ],
+        "url": "https://{{qa_host}}/rest/v1/qa_daily_attempts?select=user_id,practice_day,tries,completed_at&order=practice_day.desc&limit=30"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('HTTP 200 and expected JSON contract',function(){",
+              " pm.expect(pm.response.code).to.eql(200);",
+              " const d=pm.response.json(), id=pm.variables.get('qa_id');",
+              " const ok=(condition,label)=>{if(!condition)throw new Error(label);};",
+              " ok(Array.isArray(d)&&d.every(x=>x.user_id===id&&Number.isInteger(x.tries)&&x.tries>=1)&&new Set(d.map(x=>x.practice_day)).size===d.length,'Invalid practice history');",
+              "});"
+            ]
+          }
+        }
+      ],
+      "response": []
+    },
+    {
+      "name": "API-07  Read today without submitting",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "apikey",
+            "value": "{{qa_key}}"
+          },
+          {
+            "key": "Authorization",
+            "value": "Bearer {{qa_token}}"
+          },
+          {
+            "key": "Accept",
+            "value": "application/json"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "https://{{qa_host}}/rest/v1/rpc/qa_daily",
+        "body": {
+          "mode": "raw",
+          "raw": "{\"p_account\": \"{{qa_id}}\", \"p_day\": null, \"p_choice\": null}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('HTTP 200 and expected JSON contract',function(){",
+              " pm.expect(pm.response.code).to.eql(200);",
+              " const d=pm.response.json(), id=pm.variables.get('qa_id');",
+              " const ok=(condition,label)=>{if(!condition)throw new Error(label);};",
+              " ok(typeof d.prompt==='string'&&d.prompt.length>0&&Array.isArray(d.choices)&&d.choices.length===3&&typeof d.done==='boolean'&&Number.isInteger(d.tries)&&d.tries>=0&&!('answer' in d)&&!('rationale' in d),'Unexpected daily response');",
+              "ok(d.done?!!d.explanation:d.explanation===null,'Explanation timing differs');",
+              "});"
+            ]
+          }
+        }
+      ],
+      "response": []
+    },
+    {
+      "name": "API-08  Leaderboard • all",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "apikey",
+            "value": "{{qa_key}}"
+          },
+          {
+            "key": "Authorization",
+            "value": "Bearer {{qa_token}}"
+          },
+          {
+            "key": "Accept",
+            "value": "application/json"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "https://{{qa_host}}/rest/v1/rpc/qa_board",
+        "body": {
+          "mode": "raw",
+          "raw": "{\"p_period\": \"all\"}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('HTTP 200 and expected JSON contract',function(){",
+              " pm.expect(pm.response.code).to.eql(200);",
+              " const d=pm.response.json(), id=pm.variables.get('qa_id');",
+              " const ok=(condition,label)=>{if(!condition)throw new Error(label);};",
+              " ok(Array.isArray(d.rows)&&d.rows.every((x,i,a)=>typeof x.handle==='string'&&Number.isInteger(x.points)&&Number.isInteger(x.bugs)&&x.place===(i&&a[i-1].points===x.points?a[i-1].place:i+1)&&(!i||a[i-1].points>=x.points)),'Unexpected fields, ordering or rank');",
+              "});"
+            ]
+          }
+        }
+      ],
+      "response": []
+    },
+    {
+      "name": "API-09  Leaderboard • week",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "apikey",
+            "value": "{{qa_key}}"
+          },
+          {
+            "key": "Authorization",
+            "value": "Bearer {{qa_token}}"
+          },
+          {
+            "key": "Accept",
+            "value": "application/json"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "https://{{qa_host}}/rest/v1/rpc/qa_board",
+        "body": {
+          "mode": "raw",
+          "raw": "{\"p_period\": \"week\"}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('HTTP 200 and expected JSON contract',function(){",
+              " pm.expect(pm.response.code).to.eql(200);",
+              " const d=pm.response.json(), id=pm.variables.get('qa_id');",
+              " const ok=(condition,label)=>{if(!condition)throw new Error(label);};",
+              " ok(Array.isArray(d.rows)&&d.rows.every((x,i,a)=>typeof x.handle==='string'&&Number.isInteger(x.points)&&Number.isInteger(x.bugs)&&x.place===(i&&a[i-1].points===x.points?a[i-1].place:i+1)&&(!i||a[i-1].points>=x.points)),'Unexpected fields, ordering or rank');",
+              "});"
+            ]
+          }
+        }
+      ],
+      "response": []
+    },
+    {
+      "name": "API-10  Leaderboard • month",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "apikey",
+            "value": "{{qa_key}}"
+          },
+          {
+            "key": "Authorization",
+            "value": "Bearer {{qa_token}}"
+          },
+          {
+            "key": "Accept",
+            "value": "application/json"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "https://{{qa_host}}/rest/v1/rpc/qa_board",
+        "body": {
+          "mode": "raw",
+          "raw": "{\"p_period\": \"month\"}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('HTTP 200 and expected JSON contract',function(){",
+              " pm.expect(pm.response.code).to.eql(200);",
+              " const d=pm.response.json(), id=pm.variables.get('qa_id');",
+              " const ok=(condition,label)=>{if(!condition)throw new Error(label);};",
+              " ok(Array.isArray(d.rows)&&d.rows.every((x,i,a)=>typeof x.handle==='string'&&Number.isInteger(x.points)&&Number.isInteger(x.bugs)&&x.place===(i&&a[i-1].points===x.points?a[i-1].place:i+1)&&(!i||a[i-1].points>=x.points)),'Unexpected fields, ordering or rank');",
+              "});"
+            ]
+          }
+        }
+      ],
+      "response": []
+    },
+    {
+      "name": "API-11  Reject unsupported period",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "apikey",
+            "value": "{{qa_key}}"
+          },
+          {
+            "key": "Authorization",
+            "value": "Bearer {{qa_token}}"
+          },
+          {
+            "key": "Accept",
+            "value": "application/json"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "https://{{qa_host}}/rest/v1/rpc/qa_board",
+        "body": {
+          "mode": "raw",
+          "raw": "{\"p_period\": \"year\"}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('HTTP 400 and expected JSON contract',function(){",
+              " pm.expect(pm.response.code).to.eql(400);",
+              " const d=pm.response.json(), id=pm.variables.get('qa_id');",
+              " const ok=(condition,label)=>{if(!condition)throw new Error(label);};",
+              " ok(d.code==='P0001'&&d.message==='Unknown period','Unexpected validation response');",
+              "});"
+            ]
+          }
+        }
+      ],
+      "response": []
+    }
+  ]
+}
