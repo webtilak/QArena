@@ -1,6 +1,7 @@
 import assert from "node:assert/strict"
 import {exam,fresh,step,questions,rewards,seconds} from "./src/features/exam.ts"
-import {assess,loadReports,login,registration} from "./src/features/labs.ts"
+import { assess } from "./src/features/labs.ts"
+import { checkChallengeProgress } from "./tests/challenge-progress.mjs"
 const begin=()=>step(fresh(),"start",1000)
 const play=(...actions)=>actions.reduce((s,a)=>step(s,a,2000),begin())
 const correct=questions.flatMap((q,i)=>[{go:i},{choose:q.answer}])
@@ -26,9 +27,7 @@ for(const [rule,s,test] of cases){
   rows.push({...run,title:"Test",steps:"Steps",severity:"High",priority:"P2"})
   assert.match(assess(exam,run,rule,rows),/Already/)
 }
-Object.defineProperty(globalThis,"localStorage",{value:{getItem:k=>k===exam.storage?JSON.stringify(rows):null},configurable:true})
-assert.equal(loadReports(exam).length*rewards.points+rewards.bonus,400)
-assert.equal(loadReports(login).length+loadReports(registration).length,0)
+checkChallengeProgress(exam, rows, "exam", rewards, 400)
 assert.equal(seconds(begin()),120)
 assert.equal(seconds(step(begin(),"tick",120999)),1)
 assert.equal(step(begin(),"tick",121000).finished,true)
