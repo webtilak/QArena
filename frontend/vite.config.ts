@@ -10,6 +10,19 @@ export default defineConfig({
     tailwindcss(),
   ],
 
+  // Keep the SDK independently cacheable while preserving synchronous session setup.
+  build: {
+    rolldownOptions: {
+      output: {
+        codeSplitting: {
+          groups: [
+            { name: 'supabase', test: /[\\/]node_modules[\\/]@supabase[\\/]/ },
+          ],
+        },
+      },
+    },
+  },
+
   resolve: {
     alias: {
       '@': path.resolve(
