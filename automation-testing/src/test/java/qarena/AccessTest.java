@@ -153,8 +153,11 @@ public class AccessTest {
                 logout.click();
                 page.waitForFunction("() => sessionStorage.getItem('test.session') === 'no'",
                     null, new Page.WaitForFunctionOptions().setTimeout(5000));
-                assertThat(page).hasURL(base+"/");
-                assertThat(page.locator("nav[aria-label='Public navigation']")).isVisible();
+                assertThat(page).hasURL(base+"/login");
+                assertThat(page.locator("input[autocomplete=current-password]")).isVisible();
+                page.reload();
+                assertThat(page).hasURL(base+"/login");
+                assertThat(page.locator("input[autocomplete=current-password]")).isVisible();
                 page.goBack();
                 assertThat(page).hasURL(base+"/login");
                 assertThat(page.locator("input[name=left]")).hasCount(0);

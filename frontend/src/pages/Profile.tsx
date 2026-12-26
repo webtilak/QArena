@@ -1,10 +1,10 @@
 import AccountSecurity from "./AccountSecurity"
 import AccountPreferences from "./AccountPreferences"
 import "./settings.css"
-import { useContext, useEffect, useRef, useState, type SyntheticEvent } from "react"
+import { useEffect, useRef, useState, type SyntheticEvent } from "react"
 import { Link, Navigate, useBlocker } from "react-router-dom"
 import { Award, Camera, LogOut, Pencil, UserRound, Shield, SlidersHorizontal } from "lucide-react"
-import { LogoutIntent, useAccount } from "../features/useAccount"
+import { useAccount } from "../features/useAccount"
 import { supabase } from "../lib/supabase"
 import { cleanLink, thumbnail, levelFor } from "../features/profileTools"
 
@@ -26,19 +26,16 @@ async function load(id:string):Promise<Summary> {
 }
 
 function AccountLogout({disabled = false, canLeave}: {disabled?:boolean; canLeave?:()=>boolean}) {
-  const markLogout = useContext(LogoutIntent)
   const [pending,setPending] = useState(false)
   const [failed,setFailed] = useState(false)
   async function logout() {
     if (!supabase || pending || disabled || (canLeave && !canLeave())) return
     setPending(true)
     setFailed(false)
-    markLogout(true)
     try {
       const {error} = await supabase.auth.signOut({scope:"local"})
       if (error) throw error
     } catch {
-      markLogout(false)
       setPending(false)
       setFailed(true)
     }
