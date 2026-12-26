@@ -1,4 +1,4 @@
-"""Chromium exercise with the real Supabase client and intercepted, synthetic API responses."""
+"""Cross-browser preview exercise with the real Supabase client and intercepted, synthetic API responses."""
 import base64
 import json
 import os
@@ -53,7 +53,12 @@ def mock(route):
     route.abort()
 
 with sync_playwright() as pw:
-    browser = pw.chromium.launch(executable_path=os.environ.get("CHROMIUM"))
+    engine = os.environ.get("QA_BROWSER", "chromium")
+    if engine not in ("chromium", "firefox", "webkit"):
+        raise ValueError("Unknown QA_BROWSER")
+    print("QA55 engine", engine)
+    executable = os.environ.get("CHROMIUM") if engine == "chromium" else None
+    browser = getattr(pw, engine).launch(executable_path=executable)
     p = browser.new_page(reduced_motion="reduce",viewport={"width":375,"height":800})
     p.route("**/*",mock)
     p.on("pageerror",lambda e: errors.append(str(e)))
@@ -62,12 +67,22 @@ with sync_playwright() as pw:
     def fill(name,value): p.locator(f'input[name="{name}"]').fill(value)
     def heading(label): expect(p.locator("h1")).to_have_text(label)
     p.goto(origin+"/login")
-    click("Forgot password?")
-    fill("email",user["email"])
-    click("Send reset link")
+    heading("Welcome back")
+    p.get_by_role("link", name="Forgot password?", exact=True).click()
+    expect(p).to_have_url(origin+"/forgot-password")
+    heading("Forgot password?")
+    # The login and recovery screens both have input[name=email].
+    address = p.get_by_label("Registered email", exact=True)
+    expect(address).to_be_visible()
+    address.fill(user["email"])
+    address.blur()
+    expect(address).to_have_value(user["email"])
+    assert address.evaluate("el => el.validity.valid"), "Invalid recovery email before submit"
+    p.get_by_role("button", name="Send reset link", exact=True).click()
     heading("Check your email")
     assert ("POST","/auth/v1/recover") in calls
     click("Return to login")
+    heading("Welcome back")
     fill("email",user["email"])
     fill("password","test-input")
     click("Log in")
@@ -82,12 +97,41 @@ with sync_playwright() as pw:
     fill("code","123456")
     click("Verify code")
     heading("Complete registration")
-    fill("birthday","2099-01-01")
-    assert not p.locator("input[name=birthday]").evaluate("x=>x.checkValidity()")
-    fill("birthday","2000-02-29")
-    click("Finish registration")
+    dob = p.locator('input[name="birthday"]')
+    expect(dob).to_have_attribute("type", "date")
+    expect(dob).to_be_visible()
+    assert dob.evaluate("el => el.required && el.validity.valueMissing")
+    # Check capability independently so accidentally changing the app to text still fails.
+    native = p.evaluate("""() => {
+        const input = document.createElement('input')
+        input.type = 'date'
+        return input.type === 'date'
+    }""")
+    assert dob.evaluate("el => el.type") == ("date" if native else "text")
+    today = p.evaluate("() => new Date(Date.now() + 19800000).toISOString().slice(0, 10)")
+    expect(dob).to_have_attribute("max", today)
+    registration = ("POST", "/rest/v1/rpc/qa_register_birth_date")
+    finish = p.get_by_role("button", name="Finish registration", exact=True)
+    dob.fill("2099-01-01")
+    dob.blur()
+    expect(dob).to_have_value("2099-01-01")
+    if native:
+        assert dob.evaluate("el => el.validity.rangeOverflow && !el.checkValidity()")
+    finish.click()
+    if native:
+        expect(dob).to_have_js_property("willValidate", True)
+        assert dob.evaluate("el => el.matches(':invalid')")
+    else:
+        expect(p.get_by_role("status").filter(has_text="Enter a valid date of birth.")).to_be_visible()
+    heading("Complete registration")
+    assert registration not in calls, "Future birthday reached the registration API"
+    print("PASS future birthday blocked before API:", "native" if native else "text fallback")
+    dob.fill("2000-02-29")
+    expect(dob).to_have_value("2000-02-29")
+    assert dob.evaluate("el => el.checkValidity()")
+    finish.click()
     p.wait_for_url(origin+"/dashboard")
-    assert ("POST","/rest/v1/rpc/qa_register_birth_date") in calls
+    assert calls.count(registration) == 1
     print("PASS email request, enrollment, invalid code, required birthday")
     user["factors"].append(dict(id="backup",status="verified",factor_type="totp",friendly_name="Backup"))
     p.goto(origin+"/reset-password#error=access_denied")
