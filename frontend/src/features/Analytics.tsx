@@ -5,7 +5,8 @@ import { supabase } from "../lib/supabase"
 import { summarize, type Dataset } from "./analyticsData"
 import { levelFor } from "./profileTools"
 import "./dashboard.css"
-import {DailyPractice, useDaily} from "./DailyPractice"
+import { DailyPractice } from "./DailyPractice"
+import { useDaily } from "./useDaily"
 
 type Props = { id: string; name: string; email: string; pendingProfile:boolean; children: ReactNode }
 

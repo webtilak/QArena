@@ -38,11 +38,29 @@ export default function SubmissionLog({owner}:{owner:string}){
   const [filter,choose]=useState("All")
   const [page,go]=useState(0)
   const [retry,refresh]=useState(0)
+  return <section className="qa48 log48" aria-label="Submission history">
+    <header><strong>Submission history</strong><select aria-label="Submission outcome" value={filter}
+      onChange={e=>{choose(e.target.value);go(0)}}>
+      {["All","Accepted","Rejected","Duplicate"].map(s=><option key={s}>{s}</option>)}</select></header>
+    <p>Includes every attempt since the reporting update. Earlier reports remain in the original list.</p>
+    <HistoryPage key={JSON.stringify([owner, filter, page, retry])}
+      owner={owner} filter={filter} page={page} go={go} onRetry={()=>refresh(retry+1)} />
+  </section>
+}
+
+type HistoryProps = {
+  owner: string
+  filter: string
+  page: number
+  go: (page: number) => void
+  onRetry: () => void
+}
+
+function HistoryPage({owner, filter, page, go, onRetry}: HistoryProps) {
   const [rows,show]=useState<Attempt[]|null>(null)
   const [failed,fail]=useState(false)
   useEffect(()=>{
     let live=true
-    show(null);fail(false)
     async function read(){
       if(!supabase)throw Error()
       let query=supabase.from("qa_attempts").select("ticket,challenge_id,report_id,created_at,details,feedback,has_image,outcome").eq("user_id",owner)
@@ -53,13 +71,9 @@ export default function SubmissionLog({owner}:{owner:string}){
     }
     read().catch(()=>{if(live)fail(true)})
     return ()=>{live=false}
-  },[owner,page,filter,retry])
-  return <section className="qa48 log48" aria-label="Submission history">
-    <header><strong>Submission history</strong><select aria-label="Submission outcome" value={filter}
-      onChange={e=>{choose(e.target.value);go(0)}}>
-      {["All","Accepted","Rejected","Duplicate"].map(s=><option key={s}>{s}</option>)}</select></header>
-    <p>Includes every attempt since the reporting update. Earlier reports remain in the original list.</p>
-    {failed?<button onClick={()=>refresh(retry+1)}>History unavailable · Retry</button>:!rows?<p>Reading history…</p>:
+  },[owner,page,filter])
+  return <>
+    {failed?<button onClick={onRetry}>History unavailable · Retry</button>:!rows?<p>Reading history…</p>:
       !rows.length?<p>No submissions for this filter.</p>:rows.slice(0,10).map(row=>{
         const d=row.details
         return <details key={row.ticket}>
@@ -76,5 +90,5 @@ export default function SubmissionLog({owner}:{owner:string}){
       })}
     {rows&&(page>0||rows.length>10)&&<header><button disabled={!page} onClick={()=>go(page-1)}>Previous</button>
       Page {page+1}<button disabled={rows.length<=10} onClick={()=>go(page+1)}>Next</button></header>}
-  </section>
+  </>
 }

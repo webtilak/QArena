@@ -1,58 +1,7 @@
-import { useCallback, useEffect, useRef, useState } from "react"
+import { useEffect, useRef, useState } from "react"
 import { CalendarDays, CheckCircle2 } from "lucide-react"
-import { supabase } from "../lib/supabase"
+import type { Daily, useDaily } from "./useDaily"
 import "./daily.css"
-
-type Daily = {
-  day:string; topic:string; prompt:string; choices:string[]; done:boolean
-  last:number|null; tries:number; explanation:string|null; streak:number; best:number; recent:number; active:boolean
-}
-
-export function useDaily(owner:string, retry:number) {
-  const [record,setRecord]=useState<{owner:string; daily:Daily}|null>(null)
-  const [error,setError]=useState("")
-  const [busy,setBusy]=useState(false)
-  const sequence=useRef(0)
-  const writing=useRef(false)
-  const request=useCallback(async (day?:string,choice?:number)=>{
-    if(writing.current)return
-    const token=++sequence.current
-    writing.current=choice!==undefined
-    setBusy(true)
-    setError("")
-    try {
-      if(!supabase)throw Error()
-      const {data,error:problem}=await supabase.rpc("qa_daily",{
-        p_account:owner,p_day:day??null,p_choice:choice??null
-      })
-      if(token!==sequence.current)return
-      if(problem?.message?.includes("Practice day changed")){
-        setRecord(null)
-        setError("A new day has started in India. Load today’s question.")
-        return
-      }
-      if(problem||!data?.day||!Array.isArray(data.choices))throw Error()
-      setRecord({owner,daily:data})
-    } catch {
-      if(token===sequence.current)setError(choice?"We couldn’t confirm your answer. Reload to check your progress.":"Daily practice is unavailable. Your challenge progress is safe.")
-    } finally {
-      if(token===sequence.current){writing.current=false;setBusy(false)}
-    }
-  },[owner])
-  useEffect(()=>{
-    void request()
-    const sync=()=>{if(!document.hidden)void request()}
-    window.addEventListener("focus",sync)
-    // Recheck at midnight IST even if the dashboard stays open.
-    let timer:number
-    function schedule(){
-      timer=window.setTimeout(()=>{sync();schedule()},86400000-((Date.now()+19800000)%86400000)+500)
-    }
-    schedule()
-    return ()=>{sequence.current++;writing.current=false;window.clearTimeout(timer);window.removeEventListener("focus",sync)}
-  },[request,retry])
-  return {daily:record?.owner===owner?record.daily:null,busy,error,request}
-}
 
 export function DailyPractice({daily:d,busy,error,request}:ReturnType<typeof useDaily>){
   useEffect(()=>{if(window.location.hash==="#daily-practice")document.getElementById("daily-practice")?.scrollIntoView()},[])

@@ -11,12 +11,12 @@ export function useAccount() { return useContext(AccountContext) }
 
 // Mounted once above the routes. No page can opt itself into a guest session.
 export function useVerifiedAccount() {
-  const [user, setUser] = useState<Account>(undefined)
+  const [user, setUser] = useState<Account>(supabase ? undefined : null)
   const [step, setStep] = useState<Step>("enroll")
   const [failed, setFailed] = useState(false)
   useEffect(() => {
     const client = supabase
-    if (!client) { setUser(null); return }
+    if (!client) return
     let revision = 0
     let current = ""
     let token = ""
