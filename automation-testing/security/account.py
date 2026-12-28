@@ -152,13 +152,20 @@ with sync_playwright() as pw:
     assert calls.count(registration) == 1
     print("PASS email request, enrollment, invalid code, required birthday")
     user["factors"].append(dict(id="backup",status="verified",factor_type="totp",friendly_name="Backup"))
+    # Simulate a server returning the backup first. Selection must use factor IDs.
+    user["factors"][0]["friendly_name"] = "Primary device"
+    user["factors"][1]["friendly_name"] = "Backup device"
+    user["factors"].reverse()
     p.goto(origin+"/reset-password#error=access_denied")
     heading("Reset link unavailable")
     assert not p.locator("input[type=password]").count()
     p.goto("about:blank")
     p.goto(origin+"/reset-password#type=recovery&expires_in=3600&token_type=bearer&refresh_token=fixture&access_token="+session("aal1")["access_token"])
     heading("Verify your sign-in")
+    expect(p.locator("select option")).to_have_text(["Primary device", "Backup device"])
+    expect(p.locator("select")).to_have_value("primary")
     p.locator("select").select_option("backup")
+    expect(p.locator("select")).to_have_value("backup")
     fill("code","123456")
     click("Verify code")
     heading("Choose a new password")

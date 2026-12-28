@@ -1,5 +1,6 @@
 import { useState, type SyntheticEvent } from "react"
 import type { User } from "@supabase/supabase-js"
+import { verifiedApps } from "../features/authenticatorDevices"
 import { supabase } from "../lib/supabase"
 
 const primary = "w-full rounded-xl bg-violet-600 p-3 font-semibold hover:bg-violet-500 disabled:opacity-50"
@@ -7,10 +8,6 @@ type Setup = { id: string; image: string }
 const enrollmentDate = new Intl.DateTimeFormat("en-IN", {
   day: "numeric", month: "short", year: "numeric", timeZone: "Asia/Kolkata",
 })
-
-function verifiedApps(user: User) {
-  return user.factors?.filter(f => f.factor_type === "totp" && f.status === "verified") ?? []
-}
 
 export function VerifiedApps({ user }: { user: User }) {
   const factors = verifiedApps(user)
