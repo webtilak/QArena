@@ -4,8 +4,37 @@ import { supabase } from "../lib/supabase"
 
 const primary = "w-full rounded-xl bg-violet-600 p-3 font-semibold hover:bg-violet-500 disabled:opacity-50"
 type Setup = { id: string; image: string }
+const enrollmentDate = new Intl.DateTimeFormat("en-IN", {
+  day: "numeric", month: "short", year: "numeric", timeZone: "Asia/Kolkata",
+})
+
+function verifiedApps(user: User) {
+  return user.factors?.filter(f => f.factor_type === "totp" && f.status === "verified") ?? []
+}
+
+export function VerifiedApps({ user }: { user: User }) {
+  const factors = verifiedApps(user)
+  if (!factors.length) return null
+  return (
+    <ul className="qs-factors" aria-label="Verified authenticators">
+      {factors.map((factor, index) => {
+        const added = Date.parse(factor.created_at)
+        return <li key={factor.id}>
+          <div>
+            <strong>{factor.friendly_name?.trim() || `Device ${index+1}`}</strong>
+            <small>{Number.isFinite(added)
+              ? <>Added <time dateTime={factor.created_at}>{enrollmentDate.format(added)}</time> (IST)</>
+              : "Enrollment date unavailable"}</small>
+          </div>
+          <span>Verified</span>
+        </li>
+      })}
+    </ul>
+  )
+}
+
 export function Authenticator({ user, backup = false }: { user: User; backup?: boolean }) {
-  const factors = user.factors?.filter(f => f.factor_type === "totp" && f.status === "verified") ?? []
+  const factors = verifiedApps(user)
   const [setup, setSetup] = useState<Setup>()
   const [selected, choose] = useState(factors[0]?.id ?? "")
   const [busy, setBusy] = useState(false)
