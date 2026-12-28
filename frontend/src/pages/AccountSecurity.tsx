@@ -1,3 +1,4 @@
+import DeviceHelp from "./DeviceHelp"
 import { Authenticator, VerifiedApps } from "./Authenticator"
 import { useRef, useState, type SyntheticEvent } from "react"
 import { supabase } from "../lib/supabase"
@@ -78,6 +79,7 @@ export default function AccountSecurity({busy,setBusy,setDirty}:Props){
     <p>Use a code from a verified authenticator app when you sign in.</p>
     <VerifiedApps user={user}/>
     {!open && <Authenticator user={user} backup/>}
+    {!open && <DeviceHelp key={user.id} user={user}/>}
     <h3>Password</h3>
     {methods.google&&<p>Your Google password is managed in <a href="https://myaccount.google.com/security" target="_blank" rel="noopener noreferrer">Google Account security ↗</a>.</p>}
     {!methods.password&&!methods.google&&<p>Manage your password with your sign-in provider.</p>}

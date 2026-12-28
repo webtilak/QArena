@@ -63,3 +63,9 @@
 .qs-factors strong{font-weight:600}
 .qs-factors small{display:block;color:#b9b7cb;font-size:12px;margin-top:2px}
 .qs-factors li>span{color:#91ecc3;background:#14332d;border-radius:12px;padding:3px 10px;font-size:12px;font-weight:600}
+
+.qs-device-help{margin-top:16px;border:1px solid var(--line);border-radius:12px;padding:14px 16px;overflow-wrap:anywhere}
+.qs-device-help summary{cursor:pointer;color:#c4b5fd;font-weight:600}
+.qs-device-help p,.qs-device-help .qs-actions,.qs-device-help [role=status]:not(:empty){margin-top:12px}
+.qs-device-help [role=status]{color:#ddd6fe;line-height:1.6}
+.qs-device-help button{max-width:100%;white-space:normal}
