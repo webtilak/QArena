@@ -126,6 +126,24 @@ with sync_playwright() as pw:
     heading("Complete registration")
     assert registration not in calls, "Future birthday reached the registration API"
     print("PASS future birthday blocked before API:", "native" if native else "text fallback")
+    expect(p.locator("#birthday-hint")).to_contain_text("YYYY-MM-DD")
+    invalid_date = p.get_by_role("status").filter(has_text="Enter a valid date of birth.")
+    for index, value in enumerate(("1900-02-29", "2025-02-29", "2025-02-30", "2025-04-31", "2025-13-01", "0000-01-01")):
+        if native:
+            # Native pickers discard impossible dates. Supply one fallback value
+            # to the submit handler without replacing the real date control.
+            dob.fill(f"2000-01-{index+1:02d}")
+            dob.evaluate("""(el, value) => el.form.addEventListener('formdata',
+                event => event.formData.set('birthday', value), {once: true})""", value)
+        else:
+            dob.fill(value)
+            expect(dob).to_have_value(value)
+        dob.blur()
+        expect(invalid_date).to_have_count(0)
+        finish.click()
+        expect(invalid_date).to_be_visible()
+        assert registration not in calls, "Impossible date reached the registration API"
+    print("PASS impossible calendar dates blocked before API")
     dob.fill("2000-02-29")
     expect(dob).to_have_value("2000-02-29")
     assert dob.evaluate("el => el.checkValidity()")

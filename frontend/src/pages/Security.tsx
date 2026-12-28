@@ -1,6 +1,7 @@
 import { useState, type SyntheticEvent } from "react"
 import type { User } from "@supabase/supabase-js"
 import type { Step } from "../features/useAccount"
+import { validBirthday } from "../features/birthday"
 import { supabase } from "../lib/supabase"
 import { Authenticator } from "./Authenticator"
 import { Panel } from "./AccountPages"
@@ -34,7 +35,7 @@ function SecurityForm({mode, onReset}: {onReset?:()=>void; mode: "forgot" | "res
         finish(true)
       } else if (mode === "birthday") {
         const date = read("birthday")
-        if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || date > today) return tell("Enter a valid date of birth.")
+        if (!validBirthday(date, today)) return tell("Enter a valid date of birth.")
         const {error} = await supabase.rpc("qa_register_birth_date",{p_birth_date:date})
         if (error) return tell("Couldn’t save your birth date. Check the date and try again.")
         window.location.replace("/dashboard")
@@ -60,7 +61,9 @@ function SecurityForm({mode, onReset}: {onReset?:()=>void; mode: "forgot" | "res
       </> : mode === "birthday" ? <>
         <p>Your date of birth is private. It won’t appear on your profile or the leaderboard.</p>
         <label className="block">Date of birth<input className={field+" [color-scheme:dark]"} type="date"
-          name="birthday" autoComplete="bday" min="0001-01-01" max={today} required/></label>
+          name="birthday" autoComplete="bday" aria-describedby="birthday-hint"
+          onChange={() => tell("")} min="0001-01-01" max={today} required/></label>
+        <p id="birthday-hint" className="text-zinc-300">Use the date picker or type YYYY-MM-DD in a plain text field.</p>
       </> : <>
         <p>Choose a unique password with at least 8 characters.</p>
         <label className="block">New password<input className={field} type="password" name="password" autoComplete="new-password" minLength={8} required/></label>
