@@ -40,10 +40,31 @@ export function Authenticator({ user, backup = false }: { user: User; backup?: b
   const enrolling = backup || !factors.length
 
   const starting = useRef(false)
+  const [pending, setPending] = useState(false)
+
+  async function checkStatus() {
+    if (!supabase || busy || starting.current || setup || !pending) return
+    starting.current = true
+    setBusy(true)
+    tell("")
+    try {
+      const {data, error} = await supabase.auth.getUser()
+      if (error || !data.user) throw new Error()
+      const state = enrollmentState(user, data.user, backup)
+      if (state === "pending")
+        return tell("Setup is still pending. Finish it in the original tab. If you closed it and setup stays pending, contact support.")
+      if (state !== "ready")
+        return tell("Your account or device list changed. Refresh before continuing.")
+      setPending(false)
+      tell("No pending setup found. You can start setup again.")
+    } catch {
+      tell("Couldn’t check setup status. Check your connection and try again.")
+    } finally { starting.current = false; setBusy(false) }
+  }
 
   async function start() {
     const client = supabase
-    if (!client || busy || starting.current || setup) return
+    if (!client || pending || busy || starting.current || setup) return
     starting.current = true
     setBusy(true)
     tell("")
@@ -52,8 +73,10 @@ export function Authenticator({ user, backup = false }: { user: User; backup?: b
       const {data, error} = await client.auth.getUser()
       if (error || !data.user) throw new Error()
       const state = enrollmentState(user, data.user, backup)
-      if (state === "pending")
-        return tell("Setup is already in progress. Finish it in the original tab. If you closed it, try again later or contact support.")
+      if (state === "pending") {
+        setPending(true)
+        return tell("Setup is already in progress. Finish it in the original tab. If you closed it, check setup status or contact support.")
+      }
       if (state !== "ready")
         return tell("Your account or device list changed. Refresh before starting setup.")
       const result = await client.auth.mfa.enroll({
@@ -101,8 +124,9 @@ export function Authenticator({ user, backup = false }: { user: User; backup?: b
   return <div className="space-y-4 text-sm leading-6">
     {enrolling && <p>{backup ? "Keep a second device somewhere safe in case you lose your phone." :
       "Install Google Authenticator on your phone. You’ll need a code each time you sign in."}</p>}
-    {enrolling && !setup ? <button type="button" className={primary} disabled={busy} onClick={start}>
-      {busy ? "Preparing…" : backup ? "Add backup device" : "Set up Google Authenticator"}
+    {enrolling && !setup ? <button type="button" className={primary} disabled={busy} onClick={pending ? checkStatus : start}>
+      {pending ? (busy ? "Checking…" : "Check setup status") :
+        busy ? "Preparing…" : backup ? "Add backup device" : "Set up Google Authenticator"}
     </button> : <form className="space-y-4" onSubmit={verify}>
       {setup && <>
         <p>In Google Authenticator, tap + and scan this QR code. Keep the QR code private.</p>
