@@ -1,6 +1,7 @@
 import { useContext, useEffect, useRef, useState, type SyntheticEvent } from "react"
 import type { User } from "@supabase/supabase-js"
 import { replacementCheck, verifiedApps } from "../features/authenticatorDevices"
+import { reconcileInventory } from "../features/deviceInventory"
 import { supabase } from "../lib/supabase"
 
 import { DeviceFeedback } from "../features/useAccount"
@@ -8,11 +9,26 @@ import { DeviceFeedback } from "../features/useAccount"
 type Pair = { target: string; otherId: string; name: string }
 
 const advice = {
+  unavailable: "Device verification is unavailable. Select the affected device to try again.",
+  limited: "Too many requests. Wait a moment, then select the affected device again.",
   single: "Only one authenticator is verified. Keep it enrolled. If you still have access, add a backup on a separate device first.",
   pending: "An authenticator setup is pending. Check your other tabs and refresh before continuing.",
   review: "The device list is ambiguous. Keep all entries and contact support for help.",
   session: "We couldn’t confirm your current account and two-step verification. Refresh and try again.",
   changed: "Your authenticator list changed. Refresh this page before continuing.",
+}
+
+async function checkInventory(shown: User, target: string) {
+  if (!supabase) throw new Error()
+  const account = await supabase.auth.getUser()
+  if (account.error || !account.data.user) throw new Error()
+  const level = await supabase.auth.mfa.getAuthenticatorAssuranceLevel()
+  if (level.error) throw new Error()
+  const local = replacementCheck(shown, account.data.user, level.data.currentLevel, target)
+  if (local.status === "session" || local.status === "changed") return local
+  const reply = await supabase.functions.invoke("hyper-responder", {method:"GET", timeout:10000})
+  const status = reconcileInventory(local.status, reply)
+  return status === "pair" ? local : {status}
 }
 
 export default function DeviceHelp({user, setBusy: lock}: {user: User; setBusy: (value:boolean)=>void}) {
@@ -36,12 +52,8 @@ export default function DeviceHelp({user, setBusy: lock}: {user: User; setBusy: 
     setBusy(true)
     setMessage("")
     try {
-      const { data, error } = await supabase.auth.getUser()
-      if (error || !data.user) throw new Error()
-      const level = await supabase.auth.mfa.getAuthenticatorAssuranceLevel()
-      if (level.error) throw new Error()
+      const result = await checkInventory(user, target)
       if (active.current !== ticket) return
-      const result = replacementCheck(user, data.user, level.data.currentLevel, target)
       if (result.status !== "pair") return setMessage(advice[result.status])
       const other = apps.find(f => f.id === result.otherId)
       if (!other?.friendly_name) return setMessage(advice.review)
@@ -78,12 +90,8 @@ export default function DeviceHelp({user, setBusy: lock}: {user: User; setBusy: 
     setMessage("")
     let submitted = false
     try {
-      const account = await supabase.auth.getUser()
-      if (account.error || !account.data.user) throw new Error()
-      const level = await supabase.auth.mfa.getAuthenticatorAssuranceLevel()
-      if (level.error) throw new Error()
+      const fresh = await checkInventory(user, pair.target)
       if (active.current !== ticket) return
-      const fresh = replacementCheck(user, account.data.user, level.data.currentLevel, pair.target)
       if (fresh.status !== "pair" || fresh.otherId !== pair.otherId) {
         selectPair(null)
         setMessage(fresh.status === "pair" ? advice.changed : advice[fresh.status])
@@ -109,7 +117,10 @@ export default function DeviceHelp({user, setBusy: lock}: {user: User; setBusy: 
       selectPair(null)
     } catch {
       if (submitted) report({owner:user.id, message:"Couldn’t confirm the result. Refresh and check your devices."})
-      else setMessage("Couldn’t check your devices. Check your connection and try again.")
+      else if (active.current === ticket) {
+        selectPair(null)
+        setMessage(advice.unavailable)
+      }
     } finally {
       lock(false)
       if (active.current === ticket) {

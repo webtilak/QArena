@@ -12,7 +12,7 @@ factors = [dict(id=name.lower(), friendly_name=name+" device", factor_type="totp
                 created_at="2026-12-25T12:00:00Z", status="verified") for name in ("Backup", "Primary")]
 user = dict(id="00000000-0000-4000-8000-000000000001", email="fixture@example.invalid",
             app_metadata={"provider":"email","providers":["email"]}, user_metadata={}, factors=factors)
-events, errors = [], []
+events, errors, lookups = [], [], []
 mode = "normal"
 
 def session():
@@ -32,6 +32,16 @@ def route_request(route):
     path = urlsplit(req.url).path
     if req.url.startswith(host+"/"):
         if req.method == "GET":
+            if path == "/functions/v1/hyper-responder":
+                assert not urlsplit(req.url).query and req.post_data is None
+                lookups.append(mode)
+                if mode == "offline":
+                    return route.abort()
+                if mode == "denied":
+                    return reply({"state":"session"},403)
+                if mode == "outage":
+                    return reply({"state":"unavailable"},503)
+                return reply({"state":"pair" if mode == "normal" else mode})
             if path == "/auth/v1/user":
                 return reply(dict(user, factors=factors[:1]) if mode=="changed" else user)
             if path == "/rest/v1/profiles":
@@ -77,6 +87,26 @@ with sync_playwright() as pw:
         page.goto(origin+"/profile")
         click("Account & security")
         panel.locator("summary").click()
+        lookups.clear()
+        for mode, message in [
+            ("denied","current account"), ("outage","unavailable"), ("pending","pending"),
+            ("review","ambiguous"), ("unknown","unavailable"), ("offline","unavailable")
+        ]:
+            click(target+" device")
+            expect(panel.locator("[role=status]")).to_contain_text(message)
+            expect(field).to_have_count(0)
+            assert lookups[-1] == mode and not events
+        mode = "normal"
+        click(target+" device")
+        field.fill("123456")
+        mode = "single"
+        click("Verify other device")
+        expect(panel).to_contain_text("list changed")
+        expect(field).to_have_count(0)
+        assert lookups[-2:] == ["normal","single"] and not events
+        print("PASS", engine, width, "server errors, recovery and inventory change before challenge")
+        mode = "normal"
+        lookups.clear()
         click(target+" device")
         expect(field).to_be_visible()
         expect(panel.locator("label")).to_contain_text(other+" device")
@@ -106,6 +136,7 @@ with sync_playwright() as pw:
         expect(page.locator(".qs-device-result")).to_contain_text(other+" device code accepted")
         expect(page.locator(".qs-factors li")).to_have_count(2)
         assert events == pair*2 and not errors, (events,errors)
+        assert lookups == ["normal"]*5, lookups
         page.reload()
         expect(page.locator(".qs-sections")).to_be_visible()
         expect(page.locator(".qs-device-result")).to_have_count(0)
