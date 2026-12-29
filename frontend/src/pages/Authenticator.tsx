@@ -1,5 +1,6 @@
-import { useState, type SyntheticEvent } from "react"
+import { useRef, useState, type SyntheticEvent } from "react"
 import type { User } from "@supabase/supabase-js"
+import { enrollmentState } from "../features/enrollment"
 import { verifiedApps } from "../features/authenticatorDevices"
 import { supabase } from "../lib/supabase"
 
@@ -38,30 +39,43 @@ export function Authenticator({ user, backup = false }: { user: User; backup?: b
   const [message, tell] = useState("")
   const enrolling = backup || !factors.length
 
+  const starting = useRef(false)
+
   async function start() {
-    if (!supabase || busy) return
+    const client = supabase
+    if (!client || busy || starting.current || setup) return
+    starting.current = true
     setBusy(true)
     tell("")
-    try {
-      const {data, error} = await supabase.auth.mfa.listFactors()
-      if (error) throw error
-      // Remove abandoned QR setups only. Never remove a verified device.
-      for (const f of data.all) {
-        if (f.factor_type === "totp" && f.status === "unverified") {
-          const removed = await supabase.auth.mfa.unenroll({factorId:f.id})
-          if (removed.error) throw removed.error
-        }
-      }
-      const result = await supabase.auth.mfa.enroll({
+    async function prepare() {
+      if (!client) return
+      const {data, error} = await client.auth.getUser()
+      if (error || !data.user) throw new Error()
+      const state = enrollmentState(user, data.user, backup)
+      if (state === "pending")
+        return tell("Setup is already in progress. Finish it in the original tab. If you closed it, try again later or contact support.")
+      if (state !== "ready")
+        return tell("Your account or device list changed. Refresh before starting setup.")
+      const result = await client.auth.mfa.enroll({
         factorType: "totp", issuer: "QArena", friendlyName: backup ? "Backup device" : "Primary device",
       })
       if (result.error) throw result.error
       const svg = result.data.totp.qr_code
       setSetup({ id: result.data.id, image: svg.startsWith("data:image/svg+xml;utf-8,")
         ? "data:image/svg+xml;charset=utf-8," + encodeURIComponent(svg.slice(svg.indexOf(",")+1)) : svg })
+    }
+    try {
+      if (navigator.locks) {
+        await navigator.locks.request("qarena-enrollment-"+user.id, {ifAvailable:true}, async lock => {
+          if (!lock) return tell("Setup is already in progress in another tab. Finish it there.")
+          await prepare()
+        })
+      } else {
+        await prepare()
+      }
     } catch {
       tell("Couldn’t set up this device. Check your connection and try again.")
-    } finally { setBusy(false) }
+    } finally { starting.current = false; setBusy(false) }
   }
 
   async function verify(e: SyntheticEvent<HTMLFormElement>) {
