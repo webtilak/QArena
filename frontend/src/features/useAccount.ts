@@ -99,3 +99,10 @@ export function useVerifiedAccount() {
   }, [])
   return { user, failed, step }
 }
+
+// UI feedback only. Never use this notice to authorize enrollment or removal.
+export type DeviceResult = { owner: string; message: string }
+export const DeviceFeedback = createContext<{
+  result: DeviceResult | null
+  report: (value: DeviceResult | null) => void
+}>({result:null, report:()=>{}})

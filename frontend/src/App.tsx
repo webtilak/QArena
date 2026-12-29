@@ -1,8 +1,8 @@
-import { lazy, Suspense, useEffect, useLayoutEffect } from "react"
+import { lazy, Suspense, useEffect, useLayoutEffect, useState } from "react"
 import { Navigate, useLocation, useNavigationType } from "react-router-dom"
 import { appMounted } from "./components/common/screen"
 import Loading from "./components/common/Loading"
-import { AccountContext, useVerifiedAccount } from "./features/useAccount"
+import { AccountContext, useVerifiedAccount, DeviceFeedback, type DeviceResult } from "./features/useAccount"
 import { destination } from "./features/access"
 
 import { recoveryPage, recoveryLink } from "./features/recovery"
@@ -32,6 +32,14 @@ export default function App() {
     window.addEventListener("pageshow", resume)
     return () => window.removeEventListener("pageshow", resume)
   }, [])
+  // The verified account subtree remounts after MFA_CHALLENGE_VERIFIED.
+  const [notice, report] = useState<DeviceResult | null>(null)
+  useEffect(() => {
+    if (!notice) return
+    const id = window.setTimeout(() => report(null), 20000)
+    return () => window.clearTimeout(id)
+  }, [notice])
+  const result = user && notice?.owner === user.id && pathname === "/profile" ? notice : null
   const redirect = destination(pathname, !!user)
   const authError = new URLSearchParams(search).has("error") || new URLSearchParams(hash.slice(1)).has("error")
   return <div id="top" className="min-h-screen bg-arena-background text-white">
@@ -47,9 +55,11 @@ export default function App() {
       : !user && authError && pathname !== "/login" ? <Navigate replace to="/login?error=signin" />
       : redirect ? <Navigate replace to={redirect} />
       : <AccountContext.Provider value={user}>
+          <DeviceFeedback.Provider value={{result, report}}>
           <Suspense fallback={pending("Opening QArena…")}>
             {user ? <Members key={user.id}/> : /^\/+$/u.test(pathname) ? <PublicHome /> : <AccountPages />}
           </Suspense>
+          </DeviceFeedback.Provider>
         </AccountContext.Provider>}
   </div>
 }

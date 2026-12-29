@@ -1,10 +1,10 @@
 import AccountSecurity from "./AccountSecurity"
 import AccountPreferences from "./AccountPreferences"
 import "./settings.css"
-import { useEffect, useRef, useState, type SyntheticEvent } from "react"
+import { useContext, useEffect, useRef, useState, type SyntheticEvent } from "react"
 import { Link, Navigate, useBlocker } from "react-router-dom"
 import { Award, Camera, LogOut, Pencil, UserRound, Shield, SlidersHorizontal } from "lucide-react"
-import { useAccount } from "../features/useAccount"
+import { DeviceFeedback, useAccount } from "../features/useAccount"
 import { supabase } from "../lib/supabase"
 import { cleanLink, thumbnail, levelFor } from "../features/profileTools"
 
@@ -81,7 +81,8 @@ function Editor({data,id,email}:{data:Summary;id:string;email:string}) {
   const [activity,setActivity] = useState<"photo" | "save" | null>(null)
   const [message,notify] = useState("")
   const [editing,setEditing] = useState(false)
-  const [section,select]=useState("General profile")
+  const {result}=useContext(DeviceFeedback)
+  const [section,select]=useState(result ? "Account & security" : "General profile")
   const [passwordDirty,setPasswordDirty]=useState(false)
   const [securityBusy,setSecurityBusy]=useState(false)
   const busy = activity !== null || securityBusy
@@ -162,6 +163,7 @@ function Editor({data,id,email}:{data:Summary;id:string;email:string}) {
         </div>
       </aside>
       <div className="qs-content">
+      {result && <div className="qs-device-result" role="status">{result.message}</div>}
       {section==="Account & security"?<AccountSecurity busy={busy} setBusy={setSecurityBusy} setDirty={setPasswordDirty}/>:
        section==="Preferences"?<AccountPreferences owner={id}/>:<>
       {!editing&&message&&<p role="status">{message}</p>}

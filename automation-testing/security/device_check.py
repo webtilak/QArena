@@ -1,0 +1,114 @@
+"""Offline fixtures for the QArena mock production preview only. No live credentials."""
+import base64
+import json
+import os
+import time
+from urllib.parse import urlsplit
+from playwright.sync_api import sync_playwright, expect
+
+origin = "http://127.0.0.1:5185"
+host = "https://qa-security.invalid"
+factors = [dict(id=name.lower(), friendly_name=name+" device", factor_type="totp",
+                created_at="2026-12-25T12:00:00Z", status="verified") for name in ("Backup", "Primary")]
+user = dict(id="00000000-0000-4000-8000-000000000001", email="fixture@example.invalid",
+            app_metadata={"provider":"email","providers":["email"]}, user_metadata={}, factors=factors)
+events, errors = [], []
+mode = "normal"
+
+def session():
+    def encode(obj):
+        return base64.urlsafe_b64encode(json.dumps(obj).encode()).decode().rstrip("=")
+    expires = int(time.time())+3600
+    token = encode({"alg":"HS256"})+"."+encode({"aal":"aal2","sub":user["id"],"exp":expires})+".dGVzdA"
+    return dict(access_token=token, refresh_token="fixture", user=user, expires_at=expires,
+                expires_in=3600, token_type="bearer")
+
+def route_request(route):
+    req = route.request
+    if req.url.startswith(origin+"/"):
+        return route.continue_()
+    def reply(body, status=200):
+        route.fulfill(json=body, status=status, headers={"Access-Control-Allow-Origin":origin})
+    path = urlsplit(req.url).path
+    if req.url.startswith(host+"/"):
+        if req.method == "GET":
+            if path == "/auth/v1/user":
+                return reply(dict(user, factors=factors[:1]) if mode=="changed" else user)
+            if path == "/rest/v1/profiles":
+                return reply(dict(display_name="Fixture",bio="",github="",linkedin="",avatar=""))
+            if path == "/rest/v1/user_progress":
+                return reply([{"xp":950}])
+        if req.method == "POST":
+            if path == "/rest/v1/rpc/qa_registered":
+                return reply(True)
+            for factor in ("primary","backup"):
+                prefix = "/auth/v1/factors/"+factor+"/"
+                if path == prefix+"challenge":
+                    events.append((factor,"challenge"))
+                    return reply({"id":"fixture-"+factor})
+                if path == prefix+"verify":
+                    events.append((factor,"verify"))
+                    assert req.post_data_json["challenge_id"]=="fixture-"+factor
+                    if req.post_data_json["code"] != "123456":
+                        return reply({"message":"Rejected fixture"},422)
+                    if width == 320:
+                        time.sleep(0.45)
+                    return reply(session())
+    errors.append("Unexpected request "+req.method+" "+path)
+    route.abort()
+
+with sync_playwright() as pw:
+    engine = os.environ.get("QA_BROWSER","chromium")
+    if engine not in ("chromium","firefox","webkit"):
+        raise ValueError("Unknown engine")
+    browser = getattr(pw,engine).launch(executable_path=os.environ.get("CHROMIUM") if engine=="chromium" else None)
+    page = browser.new_page(service_workers="block", reduced_motion="reduce")
+    page.route("**/*",route_request)
+    page.on("pageerror",lambda e:errors.append(str(e)))
+    page.add_init_script("localStorage.setItem('sb-qa-security-auth-token',JSON.stringify("+json.dumps(session())+"))")
+    page.set_default_timeout(6000)
+    def click(label):
+        page.get_by_role("button",name=label, exact=True).click()
+    panel = page.locator(".qs-device-help")
+    field = panel.locator("input")
+    for width, target, other in [(1280,"Primary","Backup"),(320,"Backup","Primary")]:
+        events.clear()
+        page.set_viewport_size({"width":width,"height":850})
+        page.goto(origin+"/profile")
+        click("Account & security")
+        panel.locator("summary").click()
+        click(target+" device")
+        expect(field).to_be_visible()
+        expect(panel.locator("label")).to_contain_text(other+" device")
+        field.fill("123")
+        click("Verify other device")
+        expect(field).to_have_value("123")
+        click("Cancel")
+        expect(field).to_have_count(0)
+        assert not events
+        click(target+" device")
+        field.fill("123456")
+        mode = "changed"
+        click("Verify other device")
+        expect(panel).to_contain_text("list changed")
+        assert not events
+        mode = "normal"
+        click(target+" device")
+        field.fill("000000")
+        click("Verify other device")
+        expect(panel.locator("[role=status]")).to_contain_text("fresh code")
+        expect(field).to_have_value("")
+        pair = [(other.lower(),"challenge"),(other.lower(),"verify")]
+        assert events == pair, (events,errors)
+        assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+        field.fill("123456")
+        panel.locator("form").evaluate("form => { form.requestSubmit(); form.requestSubmit() }")
+        expect(page.locator(".qs-device-result")).to_contain_text(other+" device code accepted")
+        expect(page.locator(".qs-factors li")).to_have_count(2)
+        assert events == pair*2 and not errors, (events,errors)
+        page.reload()
+        expect(page.locator(".qs-sections")).to_be_visible()
+        expect(page.locator(".qs-device-result")).to_have_count(0)
+        assert not errors, errors
+        print("PASS", engine, width, "cancel, stale inventory, wrong code, single verification, refresh")
+    browser.close()
