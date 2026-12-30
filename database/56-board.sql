@@ -28,21 +28,45 @@ begin
       start_at := date_trunc(p_period,now() at time zone 'Asia/Kolkata') at time zone 'Asia/Kolkata';
     else raise invalid_parameter_value;
   end case;
-  -- Compute XP before the date filter and global rank before alias search.
-  with totals as (
-    select m.handle,sum(x.xp) as points,count(*) as bugs
-    from public.qa_board_members m join public.xp_transactions x using(user_id)
-    where x.verified_at between start_at and now()
+  -- For each challenge, subtract the capped progress before the period
+  -- from capped progress through now. Only the first completion earns a bonus.
+  with progress as (
+    select b.user_id,b.challenge_id,
+           count(*) as through_now,
+           count(*) filter (where b.verified_at < start_at) as prior
+    from public.bug_reports b
+    where b.verified_at <= now()
+    group by b.user_id,b.challenge_id
+  ), scores as (
+    select p.user_id,least(p.through_now,c.bug_count)-p.prior as bugs,
+           c.points,case when p.through_now>=c.bug_count then c.bonus else 0 end as bonus
+    from progress p join public.challenges c on c.id=p.challenge_id
+    where p.prior<least(p.through_now,c.bug_count)
+  ), totals as (
+    select m.handle,sum(s.bugs*s.points+s.bonus)::bigint as points,sum(s.bugs)::bigint as bugs
+    from scores s join public.qa_board_members m using(user_id)
     group by m.handle
   ), ranked as (
     select *,rank() over(order by points desc) as place from totals
   ), matches as (
-    select * from ranked where strpos(lower(handle),lower(btrim(p_search)))>0
+    select * from ranked where btrim(p_search) = '' or strpos(lower(handle),lower(btrim(p_search)))>0
   ), counts as (
     select count(*) as matched,greatest(1,(count(*)+9)/10) as pages from matches
+  ), bounds as (
+    select (least(p_page,pages)-1)*10 as skipped,
+           greatest(0,matched-least(p_page,pages)*10) as trailing,
+           least(10,matched-(least(p_page,pages)-1)*10) as take
+    from counts
   ), page_rows as (
-    select * from matches order by place,lower(handle)
-    limit 10 offset (select (least(p_page,pages)-1)*10 from counts)
+    -- Read from the nearer end. Reverse both sort keys together for ties.
+    -- The final JSON aggregate restores ascending order for either scan.
+    select page.* from bounds b cross join lateral (
+      (select * from matches order by place,lower(handle)
+       limit case when b.skipped <= b.trailing then b.take else 0 end offset b.skipped)
+      union all
+      (select * from matches order by place desc,lower(handle) desc
+       limit case when b.skipped > b.trailing then b.take else 0 end offset b.trailing)
+    ) page
   ), podium as (
     select * from ranked where place<=3 order by place,lower(handle) limit 12
   )
