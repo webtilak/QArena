@@ -12,6 +12,7 @@ user = {"id": "00000000-0000-4000-8000-000000000001", "email": "tester@example.i
         "app_metadata": {"provider":"email"}, "user_metadata": {}, "factors":[]}
 calls = []
 errors = []
+registered = False
 
 def session(level):
     def enc(data):
@@ -21,6 +22,7 @@ def session(level):
     return dict(access_token=token, refresh_token="fixture", user=user, expires_in=3600, token_type="bearer")
 
 def mock(route):
+    global registered
     req = route.request
     if req.url.startswith(origin+"/"):
         return route.continue_()
@@ -45,10 +47,21 @@ def mock(route):
         if not user["factors"]:
             user["factors"].append(dict(id="primary",status="verified",factor_type="totp"))
         return send(session("aal2"))
-    if path.endswith("/qa_registered"): return send(False)
+    if path.endswith("/qa_registered"): return send(registered)
     if path.endswith("/qa_register_birth_date"):
         assert req.post_data_json == {"p_birth_date":"2000-02-29"}
+        registered = True
         return send({})
+    if registered and req.method == "GET":
+        if path == "/rest/v1/profiles": return send([{"display_name":"Tester","avatar":""}])
+        if path == "/rest/v1/challenges":
+            return send([dict(id="login",title="Login",difficulty="Easy",bug_count=5,max_xp=100)])
+        if path in ("/rest/v1/xp_transactions", "/rest/v1/bug_reports"): return send([])
+    if registered and req.method == "POST" and path == "/rest/v1/rpc/qa_daily":
+        assert req.post_data_json == dict(p_account=user["id"],p_day=None,p_choice=None)
+        return send(dict(day="2026-12-30",topic="Testing",prompt="Which check confirms a fix?",
+                         choices=["Retesting","Load testing"],done=False,last=None,tries=0,
+                         explanation=None,streak=0,best=0,recent=0,active=False))
     errors.append(path)
     route.abort()
 
@@ -62,6 +75,7 @@ with sync_playwright() as pw:
     p = browser.new_page(reduced_motion="reduce",viewport={"width":375,"height":800})
     p.route("**/*",mock)
     p.on("pageerror",lambda e: errors.append(str(e)))
+    p.on("requestfailed", lambda r: print("Request failed", r.method, urlparse(r.url).path))
     p.set_default_timeout(6000)
     def click(label): p.get_by_text(label,exact=True).last.click()
     def fill(name,value): p.locator(f'input[name="{name}"]').fill(value)
@@ -149,6 +163,12 @@ with sync_playwright() as pw:
     assert dob.evaluate("el => el.checkValidity()")
     finish.click()
     p.wait_for_url(origin+"/dashboard")
+    # A URL change precedes session validation. Finish dashboard reads before recovery.
+    heading("Welcome back, Tester")
+    expect(p.locator("#daily-practice")).to_contain_text("Which check confirms a fix?")
+    assert ("GET","/auth/v1/user") in calls[calls.index(registration)+1:]
+    assert not errors, errors
+    print("PASS registered dashboard and session recheck")
     assert calls.count(registration) == 1
     print("PASS email request, enrollment, invalid code, required birthday")
     user["factors"].append(dict(id="backup",status="verified",factor_type="totp",friendly_name="Backup"))
