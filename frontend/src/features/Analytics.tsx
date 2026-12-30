@@ -8,37 +8,43 @@ import "./dashboard.css"
 import { DailyPractice } from "./DailyPractice"
 import { useDaily } from "./useDaily"
 
-type Props = { id: string; name: string; email: string; pendingProfile:boolean; children: ReactNode }
+type Props = { id: string; name: string; email: string; avatar: string; refreshProfile: () => void; pendingProfile:boolean; children: ReactNode }
 
-async function readData(id: string): Promise<Dataset> {
+async function readData(id: string, signal: AbortSignal): Promise<Dataset> {
   if (!supabase) throw new Error("No client")
   const [labs, tx, reports] = await Promise.all([
-    supabase.from("challenges").select("id,title,difficulty,bug_count,max_xp"),
-    supabase.from("xp_transactions").select("report_id,challenge_id,verified_at,xp").eq("user_id",id),
-    supabase.from("bug_reports").select("id,title,severity,steps,actual,priority").eq("user_id",id).not("verified_at","is",null)
+    supabase.from("challenges").select("id,title,difficulty,bug_count,max_xp").abortSignal(signal),
+    supabase.from("xp_transactions").select("report_id,challenge_id,verified_at,xp").eq("user_id",id).abortSignal(signal),
+    supabase.from("bug_reports").select("id,title").eq("user_id",id).not("verified_at","is",null).abortSignal(signal)
   ])
   if (labs.error || tx.error || reports.error || !labs.data.length) throw new Error("Could not load analytics")
   return { labs: labs.data, entries: tx.data, details: reports.data }
 }
 
-export default function Analytics({id,name,email,pendingProfile,children}: Props) {
-  const [avatar,setAvatar] = useState("")
+export default function Analytics({id,name,email,avatar,refreshProfile,pendingProfile,children}: Props) {
   const [data,setData] = useState<Dataset | null>(null)
   const [retry,refresh] = useState(0)
   const practice=useDaily(id,retry)
   const [failed,setFailed] = useState(false)
   useEffect(() => {
     let live = true
-    async function readAvatar() {
-      if (!supabase) return
-      const result = await supabase.from("profiles").select("avatar").eq("user_id",id).maybeSingle()
-      if (live) setAvatar(result.data?.avatar ?? "")
+    const controller = new AbortController()
+    const deadline = window.setTimeout(() => {
+      live = false
+      controller.abort()
+      setFailed(true)
+    }, 12000)
+    readData(id, controller.signal)
+      .then(value => { if (live) setData(value) })
+      .catch(() => { if (live) setFailed(true) })
+      .finally(() => window.clearTimeout(deadline))
+    return () => {
+      live = false
+      window.clearTimeout(deadline)
+      controller.abort()
     }
-    void readAvatar().catch(()=>{ if (live) setAvatar("") })
-    readData(id).then(value => { if (live) setData(value) }).catch(() => { if (live) setFailed(true) })
-    return () => {live=false}
   },[id,retry])
-  function reload() { setData(null); setFailed(false); refresh(n=>n+1) }
+  function reload() { refreshProfile(); setData(null); setFailed(false); refresh(n=>n+1) }
   const [period,setPeriod] = useState(7)
   useEffect(()=>{
     if(data&&!pendingProfile&&window.location.hash==="#daily-practice"){

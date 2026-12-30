@@ -57,7 +57,7 @@ final class MemberFixture {
                   : table==='xp_transactions' ? reports().filter(r=>r.verified_at).map(r=>({
                       report_id:r.id,challenge_id:r.challenge_id,verified_at:r.verified_at,xp:20
                     })) : table==='bug_reports' ? reports() : [];
-                return {data,error:null,select(){return this},eq(){return this},not(){return this},order(){return this},
+                return {data,error:null,abortSignal(){return this},select(){return this},eq(){return this},not(){return this},order(){return this},
                   async single(){return {data:{display_name:'Tester',bio:'',avatar:'',github:'',linkedin:''}}},
                   async maybeSingle(){return {data:{display_name:'Tester',avatar:''}}}};
               },

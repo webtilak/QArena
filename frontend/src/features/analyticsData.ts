@@ -1,14 +1,25 @@
 export type Challenge = { id: string; title: string; difficulty: string; bug_count: number; max_xp: number }
 export type Entry = { report_id: string; challenge_id: string; verified_at: string; xp: number }
-export type Detail = { id: string; title: string; severity: string; steps: string; actual: string; priority: string }
+export type Detail = { id: string; title: string }
 export type Dataset = { labs: Challenge[]; entries: Entry[]; details: Detail[] }
 
 const day = 86400000
 // IST is UTC + 05:30 year-round. Use calendar days rather than elapsed 24-hour periods.
 const ist = (time: number) => Math.floor((time + 19800000) / day)
+const dayLabel = new Intl.DateTimeFormat("en-IN",{timeZone:"UTC",day:"numeric",month:"short"})
 const order = ["login","registration","calculator","cart","exam"]
 export function summarize(data: Dataset, now = Date.now()) {
-  const entries = [...data.entries].sort((a,b) => Date.parse(b.verified_at)-Date.parse(a.verified_at))
+  const dated = data.entries.map(entry => ({entry,time:Date.parse(entry.verified_at)}))
+    .sort((a,b) => b.time-a.time)
+  const entries = dated.map(row => row.entry)
+  const byDay = new Map<number, {bugs:number; xp:number}>()
+  for (const {entry,time} of dated) {
+    const key = ist(time)
+    const totals = byDay.get(key) ?? {bugs:0,xp:0}
+    totals.bugs++
+    totals.xp += Number(entry.xp)
+    byDay.set(key,totals)
+  }
   const sum = (rows: Entry[]) => rows.reduce((n,t) => n + Number(t.xp),0)
   const labs = [...data.labs].sort((a,b) => order.indexOf(a.id)-order.indexOf(b.id)).map(lab => {
     const rows = entries.filter(t => t.challenge_id === lab.id)
@@ -19,13 +30,12 @@ export function summarize(data: Dataset, now = Date.now()) {
   const next = entries.map(t => labs.find(l => l.id === t.challenge_id && !l.done)).find(Boolean)
     ?? labs.find(l => !l.done)
   const today = ist(now)
-  const active = new Set(entries.map(t => ist(Date.parse(t.verified_at))))
   let streak = 0
-  for (let d = active.has(today) ? today : today-1; active.has(d); d--) streak++
+  for (let d = byDay.has(today) ? today : today-1; byDay.has(d); d--) streak++
   const days = Array.from({length:14},(_,i) => {
     const d = today - 13 + i
-    const rows = entries.filter(t => ist(Date.parse(t.verified_at)) === d)
-    return { label: new Date(d*day).toLocaleDateString("en-IN",{timeZone:"UTC",day:"numeric",month:"short"}), bugs: rows.length, xp: sum(rows) }
+    const totals = byDay.get(d)
+    return { label: dayLabel.format(d*day), bugs: totals?.bugs ?? 0, xp: totals?.xp ?? 0 }
   })
   return { labs, completed, next, streak, days, entries, xp: sum(entries),
     max: labs.reduce((n,l) => n+Number(l.max_xp),0), total: labs.reduce((n,l) => n+Number(l.bug_count),0),

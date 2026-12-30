@@ -13,6 +13,7 @@ user = {"id": "00000000-0000-4000-8000-000000000001", "email": "tester@example.i
 calls = []
 errors = []
 registered = False
+dashboard_reads = []
 
 def session(level):
     def enc(data):
@@ -53,10 +54,20 @@ def mock(route):
         registered = True
         return send({})
     if registered and req.method == "GET":
-        if path == "/rest/v1/profiles": return send([{"display_name":"Tester","avatar":""}])
+        if path in ("/rest/v1/profiles", "/rest/v1/bug_reports"):
+            query = parse_qs(urlparse(req.url).query)
+            assert query["user_id"] == ["eq."+user["id"]]
+            dashboard_reads.append((path,query["select"][0]))
+        if path == "/rest/v1/profiles":
+            name = "Tester" if calls.count(("GET",path)) == 1 else "Updated"
+            return send([{"display_name":name,"avatar":""}])
+        if path == "/rest/v1/bug_reports":
+            assert query["verified_at"] == ["not.is.null"]
+            return send([dict(id="example",title="Verified login issue")])
+        if path == "/rest/v1/xp_transactions":
+            return send([dict(report_id="example",challenge_id="login",verified_at="2026-12-30T01:00:00Z",xp=20)])
         if path == "/rest/v1/challenges":
             return send([dict(id="login",title="Login",difficulty="Easy",bug_count=5,max_xp=100)])
-        if path in ("/rest/v1/xp_transactions", "/rest/v1/bug_reports"): return send([])
     if registered and req.method == "POST" and path == "/rest/v1/rpc/qa_daily":
         assert req.post_data_json == dict(p_account=user["id"],p_day=None,p_choice=None)
         return send(dict(day="2026-12-30",topic="Testing",prompt="Which check confirms a fix?",
@@ -168,6 +179,16 @@ with sync_playwright() as pw:
     expect(p.locator("#daily-practice")).to_contain_text("Which check confirms a fix?")
     assert ("GET","/auth/v1/user") in calls[calls.index(registration)+1:]
     assert not errors, errors
+    expected_reads = [("/rest/v1/bug_reports","id,title"), ("/rest/v1/profiles","display_name,avatar")]
+    expect(p.get_by_text("Verified login issue",exact=True)).to_be_visible()
+    assert sorted(dashboard_reads) == expected_reads, dashboard_reads
+    dashboard_reads.clear()
+    p.get_by_role("button",name="Refresh dashboard").click()
+    heading("Welcome back, Updated")
+    expect(p.get_by_text("Verified login issue",exact=True)).to_be_visible()
+    expect(p.locator("#daily-practice")).to_contain_text("Which check confirms a fix?")
+    assert sorted(dashboard_reads) == expected_reads, dashboard_reads
+    print("PASS single profile read and trimmed report columns on load and refresh")
     print("PASS registered dashboard and session recheck")
     assert calls.count(registration) == 1
     print("PASS email request, enrollment, invalid code, required birthday")
