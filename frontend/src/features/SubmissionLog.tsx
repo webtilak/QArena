@@ -29,7 +29,7 @@ function Evidence({ticket}:{ticket:number}){
   }
   if(src==="removed")return <p>Screenshot removed.</p>
   return <>{src.startsWith("data:")?<img src={src} alt="Attached defect screenshot"/>:
-    <button type="button" disabled={src==="loading"} onClick={load}>{src==="loading"?"Opening…":src==="error"?"Retry screenshot":"View screenshot"}</button>}
+    <button type="button" disabled={pending||src==="loading"} onClick={load}>{src==="loading"?"Opening…":src==="error"?"Retry screenshot":"View screenshot"}</button>}
     <button disabled={pending||src==="loading"} onClick={remove}>Delete screenshot</button>
     {error&&<p role="alert">Could not remove screenshot. Refresh and try again.</p>}</>
 }

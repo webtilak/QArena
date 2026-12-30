@@ -61,7 +61,12 @@ final class MemberFixture {
                   async single(){return {data:{display_name:'Tester',bio:'',avatar:'',github:'',linkedin:''}}},
                   async maybeSingle(){return {data:{display_name:'Tester',avatar:''}}}};
               },
-              async rpc(name,args) {
+              rpc(name,args) {
+                const response=this.fixtureRpc(name,args);
+                response.abortSignal=()=>response;
+                return response;
+              },
+              async fixtureRpc(name,args) {
                 if(name==='qa_registered')return {data:true,error:null};
                 if(name==='qa_daily' && active() && args.p_account===id){
                   const day='2026-12-23', key='test.daily';
@@ -77,6 +82,17 @@ final class MemberFixture {
                     sessionStorage.setItem(key,JSON.stringify(d));
                   }
                   return {data:d,error:null};
+                }
+                if(name==='qa_board_page' && active()){
+                  const board=JSON.parse(sessionStorage.getItem('test.board')||'{}');
+                  const alias=board.alias||null;
+                  if(args.p_period==='alias')return {data:{alias},error:null};
+                  const all=board[args.p_period]||[], top=all.filter(r=>r.place<=3);
+                  const matches=all.filter(r=>r.handle.toLowerCase().includes(args.p_search.toLowerCase()));
+                  const pages=Math.max(1,Math.ceil(matches.length/10)), current=Math.min(pages,args.p_page);
+                  return {data:{alias,total:all.length,matched:matches.length,pages,current,
+                    mine:all.find(r=>r.handle===alias)||null,top:top.slice(0,12),topCount:top.length,
+                    rows:matches.slice((current-1)*10,current*10)},error:null};
                 }
                 if(name==='qa_board' && active()){
                   const board=JSON.parse(sessionStorage.getItem('test.board')||'{}');

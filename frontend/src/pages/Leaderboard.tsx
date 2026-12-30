@@ -3,7 +3,7 @@ import { Link } from "react-router-dom"
 import { Trophy, RefreshCw, Search } from "lucide-react"
 import { supabase } from "../lib/supabase"
 import { useAccount } from "../features/useAccount"
-import { validAlias, visible, type Board, type Row } from "../features/rankings"
+import { isBoardPage, validAlias, type BoardPage, type Row } from "../features/rankings"
 
 import "./leaderboard.css"
 
@@ -23,27 +23,33 @@ function Standings({ account }: { account: string }) {
   const [period,setPeriod] = useState("all")
   const [search,setSearch] = useState("")
   const [page,setPage] = useState(1)
-  const [data,setData] = useState<Board | null>(null)
+  const [data,setData] = useState<BoardPage | null>(null)
+  const [loading,setLoading] = useState(true)
   const [version,bump] = useState(0)
   const [error,setError] = useState("")
   const [saving,setSaving] = useState(false)
-  const [alias,setAlias] = useState("")
+  const [draft,setAlias] = useState<string>()
+  const alias = draft ?? data?.alias ?? ""
   const [note,setNote] = useState("")
-  function reload() { setData(null); setError(""); bump(v=>v+1) }
+  function reload() { setAlias(undefined); setLoading(true); setData(null); setError(""); bump(v=>v+1) }
   useEffect(()=>{
+    const controller = new AbortController()
     let active = true
     async function read() {
       if (!supabase) throw new Error()
-      const result = await supabase.rpc("qa_board", { p_period: period })
-      if (result.error || !Array.isArray(result.data?.rows)) throw new Error()
-      if (active) {
-        setData(result.data as Board)
-        setAlias(result.data.alias ?? "")
-      }
+      const {data: result,error: problem} = await supabase.rpc("qa_board_page", {
+        p_period: period, p_search: search.trim(), p_page: page
+      }).abortSignal(controller.signal)
+      if (problem || !isBoardPage(result)) throw new Error()
+      if (active) setData(result)
     }
-    read().catch(()=>{ if (active) setError("Could not load scores. Check your connection and try again.") })
-    return ()=>{active=false}
-  },[period,version])
+    const deadline = window.setTimeout(() => controller.abort(), 12000)
+    const timer = window.setTimeout(() => {
+      read().catch(()=>{ if (active) setError("Could not load scores. Check your connection and try again.") })
+        .finally(()=>{ window.clearTimeout(deadline); if (active) setLoading(false) })
+    },search ? 250 : 0)
+    return ()=>{active=false; window.clearTimeout(deadline); window.clearTimeout(timer); controller.abort()}
+  },[period,version,search,page])
 
   async function change(value: string) {
     if (saving || !supabase) return
@@ -65,7 +71,7 @@ function Standings({ account }: { account: string }) {
     void change(alias.trim())
   }
 
-  const view = visible(data ?? {alias:null,rows:[]}, search,page)
+  const view = data
   return <main className="qb">
     <div className="qb-row">
       <h1>Leaderboard</h1>
@@ -79,7 +85,7 @@ function Standings({ account }: { account: string }) {
       <p>India time · Weeks start Monday · Equal XP shares a rank</p>
     </div>
     {(saving||note)&&<p className="qb-notice" role="status">{saving?"Updating leaderboard…":note}</p>}
-    {!data?<p role={error?"alert":"status"} className="qb-panel">{error||"Loading leaderboard…"}</p>:<>
+    {!view||!data?<p role={error?"alert":"status"} className="qb-panel">{error||"Loading leaderboard…"}</p>:<>
       <section className="qb-panel qb-personal" aria-label="Your leaderboard profile">
         <div className="qb-row">
           <div className="qb-identity">
@@ -105,20 +111,21 @@ function Standings({ account }: { account: string }) {
           </form>
         </details>
       </section>
-      {data.rows.length===0?<section className="qb-panel qb-empty">
+      {data.total===0?<section className="qb-panel qb-empty">
         <h2>No ranked members this period</h2>
         <p>Verified reports earn XP. Only members who join and earn XP in this period appear here.</p>
         <Link to="/challenges">Explore challenges →</Link>
       </section>:<>
         <Podium rows={view.top} alias={data.alias}/>
+        {view.topCount>view.top.length && <p>Showing the first 12 of {view.topCount} members in the top ranks. See all ties in the standings.</p>}
         <section className="qb-panel qb-list">
           <div className="qb-row">
-            <h2>Standings <span aria-live="polite">{search.trim()?view.matched+" of ":""}{data.rows.length}</span></h2>
-            <label><Search size={16} aria-hidden="true"/><input type="search" aria-label="Search aliases" placeholder="Search aliases" value={search}
-              onChange={e=>{setSearch(e.target.value);setPage(1)}}/></label>
+            <h2>Standings <span aria-live="polite">{search.trim()?view.matched+" of ":""}{data.total}</span></h2>
+            <label><Search size={16} aria-hidden="true"/><input type="search" maxLength={40} aria-label="Search aliases" placeholder="Search aliases" value={search}
+              onChange={e=>{if(search!==e.target.value){setLoading(true);setError("");setSearch(e.target.value);setPage(1)}}}/></label>
           </div>
-          {!view.rows.length?<div className="qb-empty"><p role="status">No matching aliases.</p>
-            <button className="qb-button" onClick={()=>{setSearch("");setPage(1)}}>Clear search</button></div>:
+          {error?<p role="alert">{error}</p>:loading?<p role="status">Updating standings…</p>:!view.rows.length?<div className="qb-empty"><p role="status">No matching aliases.</p>
+            <button className="qb-button" onClick={()=>{setLoading(true);setSearch("");setPage(1)}}>Clear search</button></div>:
           <table aria-label="Leaderboard standings">
             <thead><tr><th scope="col">Rank</th><th scope="col">Alias</th><th scope="col">Bugs</th><th scope="col">XP</th></tr></thead>
             <tbody>{view.rows.map(r=><tr key={r.handle} data-me={r.handle===data.alias}>
@@ -127,10 +134,10 @@ function Standings({ account }: { account: string }) {
               <td>{r.bugs}</td><td>{r.points}</td>
             </tr>)}</tbody>
           </table>}
-          {view.pages>1&&<div className="qb-row qb-pages">
-            <button className="qb-button" disabled={view.current===1} onClick={()=>setPage(view.current-1)}>Previous</button>
+          {!loading&&!error&&view.pages>1&&<div className="qb-row qb-pages">
+            <button className="qb-button" disabled={view.current===1} onClick={()=>{setLoading(true);setPage(view.current-1)}}>Previous</button>
             <p aria-live="polite">{view.current} / {view.pages}</p>
-            <button className="qb-button" disabled={view.current===view.pages} onClick={()=>setPage(view.current+1)}>Next</button>
+            <button className="qb-button" disabled={view.current===view.pages} onClick={()=>{setLoading(true);setPage(view.current+1)}}>Next</button>
           </div>}
         </section>
       </>}

@@ -1,18 +1,21 @@
-import Support from "./pages/Support"
-import Milestones from "./pages/Milestones"
-import Reports from "./pages/Reports"
+import { lazy, Suspense } from "react"
 import { Routes, Route, Navigate, useLocation } from "react-router-dom"
 import MemberShell from "@/components/layout/MemberShell"
-import Challenges from "@/pages/Challenges"
-import LoginChallenge from "@/pages/LoginChallenge"
-import RegistrationChallenge from "@/pages/RegistrationChallenge"
-import CalculatorChallenge from "@/pages/CalculatorChallenge"
-import CartChallenge from "@/pages/CartChallenge"
-import ExamChallenge from "@/pages/ExamChallenge"
-import DatabaseCheck from "@/pages/DatabaseCheck"
+
 import AccountPages from "@/pages/AccountPages"
-import Leaderboard from "@/pages/Leaderboard"
-import Profile from "@/pages/Profile"
+
+const Support = lazy(() => import("./pages/Support"))
+const Milestones = lazy(() => import("./pages/Milestones"))
+const Reports = lazy(() => import("./pages/Reports"))
+const Challenges = lazy(() => import("@/pages/Challenges"))
+const LoginChallenge = lazy(() => import("@/pages/LoginChallenge"))
+const RegistrationChallenge = lazy(() => import("@/pages/RegistrationChallenge"))
+const CalculatorChallenge = lazy(() => import("@/pages/CalculatorChallenge"))
+const CartChallenge = lazy(() => import("@/pages/CartChallenge"))
+const ExamChallenge = lazy(() => import("@/pages/ExamChallenge"))
+const DatabaseCheck = import.meta.env.DEV ? lazy(() => import("@/pages/DatabaseCheck")) : null
+const Leaderboard = lazy(() => import("@/pages/Leaderboard"))
+const Profile = lazy(() => import("@/pages/Profile"))
 
 export default function Members() {
   const location = useLocation()
@@ -20,6 +23,7 @@ export default function Members() {
   if (location.pathname === "/dashboard" && location.hash === "#milestones") return <Navigate replace to="/milestones" />
   if (location.pathname === "/profile" && location.hash === "#support") return <Navigate replace to="/support" />
   return <MemberShell>
+    <Suspense fallback={<p role="status" className="p-8">Opening page…</p>}>
     <Routes>
       <Route path="/support" element={<Support />} />
       <Route path="/milestones" element={<Milestones />} />
@@ -33,8 +37,9 @@ export default function Members() {
       <Route path="/challenges/exam" element={<ExamChallenge />} />
       <Route path="/leaderboard" element={<Leaderboard />} />
       <Route path="/profile" element={<Profile />} />
-      {import.meta.env.DEV && <Route path="/db-check" element={<DatabaseCheck />} />}
+      {DatabaseCheck && <Route path="/db-check" element={<DatabaseCheck />} />}
       <Route path="*" element={<Navigate replace to="/dashboard" />} />
     </Routes>
+    </Suspense>
   </MemberShell>
 }

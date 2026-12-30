@@ -15,3 +15,13 @@ assert.ok(!validAlias("ab"))
 assert.ok(!validAlias("a@b.in"))
 assert.ok(!validAlias("a".repeat(21)))
 console.log("12 leaderboard helper checks passed")
+
+import { isBoardPage } from "./src/features/rankings.ts"
+const response = { ...visible(b,"",1), total:12, topCount:3, alias:b.alias }
+assert.ok(isBoardPage(response))
+assert.ok(isBoardPage({...response,...visible(b,"",2)}))
+assert.ok(isBoardPage({...response,...visible(b,"none",1)}))
+for (const bad of [null,{}, {...response,current:0}, {...response,rows}, {...response,top:[{}]},
+  {...response,topCount:30}, {...response,mine:rows[0]}, {...response,alias:{}},
+  {...response,rows:[null,...response.rows.slice(1)]}]) assert.equal(isBoardPage(bad),false)
+console.log("12 paged response checks passed")
