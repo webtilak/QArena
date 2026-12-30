@@ -70,16 +70,29 @@ with sync_playwright() as pw:
             statuses.append(response.status)
             print("Browser module response", engine, response.status, path)
 
-    def missing_chunk(route):
+    restored = set()
+    recovering = False
+
+    def serve_chunk(route):
         url = route.request.url
         assert url.startswith(origin + "/assets/Leaderboard-")
+        if recovering:
+            assert url in failures, "Reload requested a different module"
+            response = route.fetch(max_redirects=0, timeout=10000)
+            print("Preview module response", engine, response.status, urlsplit(url).path)
+            assert response.status == 200, response.status
+            assert "javascript" in response.headers.get("content-type", "").lower()
+            assert response.body(), "Empty leaderboard module"
+            route.fulfill(response=response)
+            restored.add(url)
+            return
         route.fulfill(status=404, content_type="application/javascript", body="// Missing test chunk",
                       headers={"Cache-Control": "no-store"})
         failures.add(url)
         print("Injected HTTP 404", engine, urlsplit(url).path)
 
     page.on("response", record_response)
-    page.route(pattern, missing_chunk)
+    page.route(pattern, serve_chunk)
     page.goto(origin+"/leaderboard")
     reload_button = page.get_by_role("button", name="Reload page", exact=True)
     expect(reload_button).to_be_visible()
@@ -89,13 +102,19 @@ with sync_playwright() as pw:
     expect(page.get_by_role("alert")).to_contain_text("This page could not load")
     expect(page.get_by_role("alert")).not_to_contain_text("TypeError")
     expect(page.get_by_role("table")).to_have_count(0)
-    page.unroute(pattern, missing_chunk)
-    with page.expect_response(lambda r: r.status == 200 and
-                              r.url in failures, timeout=10000):
-        reload_button.click()
-    expect(page.get_by_role("alert")).to_have_count(0)
+    # Keep routing installed across reload. Check the preview's real response
+    # and the new document independently of browser response event ordering.
+    page.evaluate("window.__qaBeforeReload = true")
+    recovering = True
+    reload_button.click()
+    page.wait_for_function("window.__qaBeforeReload === undefined && document.readyState !== 'loading'",
+                           timeout=10000)
+    expect(page).to_have_url(origin+"/leaderboard")
     table = page.get_by_role("table")
-    expect(table.locator("tbody tr")).to_have_count(10)
+    expect(table.locator("tbody tr")).to_have_count(10, timeout=10000)
+    expect(page.get_by_role("alert")).to_have_count(0)
+    assert restored == failures, "Original failed module was not served on reload"
+    assert all(status in (404, 200) for status in statuses), statuses
     assert queries and queries[-1] == dict(p_period="all", p_page=1, p_search="")
     print("PASS", engine, "reload fetched restored leaderboard chunk")
     page.get_by_role("button", name="Next", exact=True).click()
