@@ -1,4 +1,6 @@
-import { useRef, useState, type SyntheticEvent } from "react"
+import { pendingPrimary, type Review } from "../features/restart"
+import { restartEnabled, restartPrimary, reviewRestart } from "../features/restartRequest"
+import { useEffect, useRef, useState, type SyntheticEvent } from "react"
 import type { User } from "@supabase/supabase-js"
 import { enrollmentState } from "../features/enrollment"
 import { verifiedApps } from "../features/authenticatorDevices"
@@ -42,15 +44,53 @@ export function Authenticator({ user, backup = false }: { user: User; backup?: b
   const starting = useRef(false)
   const [pending, setPending] = useState(false)
 
+  const [candidate, setCandidate] = useState<string>()
+  const [review, setReview] = useState<Review>()
+  const [consent, setConsent] = useState(false)
+  const active = useRef(false)
+  useEffect(() => {
+    active.current = true
+    return () => { active.current = false }
+  }, [user.id])
+
+  async function restart() {
+    if (!restartEnabled || backup || !enrolling || !pending || !candidate || setup ||
+        busy || starting.current || (review && !consent)) return
+    starting.current = true
+    setBusy(true)
+    tell("")
+    setConsent(false)
+    setReview(undefined)
+    try {
+      if (!review) {
+        setReview(await reviewRestart(user.id, candidate))
+        return
+      }
+      setCandidate(undefined)
+      const result = await restartPrimary(review, () => active.current)
+      if (result === "locked") return tell("Another tab is setting up this device. Check setup status.")
+      if (result === "conflict") return tell("The previous setup is still pending. Use the original tab or contact support.")
+      setPending(false)
+      setSetup(result)
+    } catch {
+      setCandidate(undefined)
+      tell("Couldn’t confirm setup. Check setup status before trying again.")
+    } finally { starting.current = false; setBusy(false) }
+  }
+
   async function checkStatus() {
     if (!supabase || busy || starting.current || setup || !pending) return
     starting.current = true
     setBusy(true)
     tell("")
+    setCandidate(undefined)
+    setReview(undefined)
+    setConsent(false)
     try {
       const {data, error} = await supabase.auth.getUser()
       if (error || !data.user) throw new Error()
       const state = enrollmentState(user, data.user, backup)
+      if (!backup && state === "pending") setCandidate(pendingPrimary(data.user))
       if (state === "pending")
         return tell("Setup is still pending. Finish it in the original tab. If you closed it and setup stays pending, contact support.")
       if (state !== "ready")
@@ -73,6 +113,7 @@ export function Authenticator({ user, backup = false }: { user: User; backup?: b
       const {data, error} = await client.auth.getUser()
       if (error || !data.user) throw new Error()
       const state = enrollmentState(user, data.user, backup)
+      if (!backup && state === "pending") setCandidate(pendingPrimary(data.user))
       if (state === "pending") {
         setPending(true)
         return tell("Setup is already in progress. Finish it in the original tab. If you closed it, check setup status or contact support.")
@@ -143,6 +184,21 @@ export function Authenticator({ user, backup = false }: { user: User; backup?: b
       </label>
       <button className={primary} disabled={busy}>{busy ? "Verifying…" : "Verify code"}</button>
     </form>}
+    {restartEnabled && pending && candidate && !backup && enrolling && !setup && !busy &&
+      (review ? <div className="space-y-3 rounded-xl border border-white/20 p-4">
+        <p>Restarting may invalidate the previous QR code. If you still have the original tab, finish setup there.</p>
+        <label className="flex items-start gap-2">
+          <input className="mt-1" type="checkbox" checked={consent} onChange={e=>setConsent(e.target.checked)}/>
+          I no longer have access to my previous setup screen.
+        </label>
+        <button type="button" className={primary} disabled={!consent} onClick={restart}>Restart setup</button>
+        <button type="button" className="w-full p-2" onClick={()=>{
+          setReview(undefined)
+          setConsent(false)
+          tell("Existing setup kept.")
+        }}>Keep existing setup</button>
+      </div> : <button type="button" className="w-full rounded-xl border border-white/20 p-3"
+        onClick={restart}>Review restart options</button>)}
     <p role="status" className="text-violet-200">{message}</p>
   </div>
 }
