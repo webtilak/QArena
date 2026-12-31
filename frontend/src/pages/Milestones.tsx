@@ -1,3 +1,6 @@
+import { readPages } from "../features/readPages"
+import { readProgress } from "../features/progressReads"
+import type { Lab } from "../features/labProgress"
 import { readWithDeadline } from "../features/readWithDeadline"
 import { useEffect, useState } from "react"
 import { Link } from "react-router-dom"
@@ -19,14 +22,20 @@ async function load(owner:string,signal:AbortSignal){
   signal.throwIfAborted()
   if(sync.error)throw sync.error
   const [tx,challenges,streaks,catalog,awards]=await Promise.all([
-    client.from("xp_transactions").select("challenge_id,xp").eq("user_id",owner).abortSignal(signal),
-    client.from("challenges").select("id,bug_count").abortSignal(signal),
-    client.from("user_streaks").select("days_active").eq("user_id",owner).abortSignal(signal),
-    client.from("achievements").select("id,title").order("title").abortSignal(signal),
-    client.from("user_achievements").select("achievement_id,awarded_at").eq("user_id",owner).abortSignal(signal)
+    readProgress(owner, signal),
+    readPages<Lab>(signal, (from, to, options) => client.from("challenges")
+      .select("id,bug_count", options).order("id").range(from, to).abortSignal(signal), row => row.id),
+    // Only the longest streak contributes to badge progress.
+    client.from("user_streaks").select("days_active").eq("user_id",owner)
+      .order("days_active",{ascending:false}).range(0,0).abortSignal(signal),
+    readPages<{id:string;title:string}>(signal, (from, to, options) => client.from("achievements")
+      .select("id,title", options).order("title").order("id").range(from, to).abortSignal(signal), row => row.id),
+    readPages<{achievement_id:string;awarded_at:string}>(signal, (from, to, options) =>
+      client.from("user_achievements").select("achievement_id,awarded_at", options)
+        .eq("user_id",owner).order("achievement_id").range(from, to).abortSignal(signal), row => row.achievement_id)
   ])
-  if(!tx.data||!challenges.data||!streaks.data||!catalog.data||!awards.data)throw new Error("Could not read milestones")
-  return collection(tx.data,challenges.data,streaks.data,catalog.data,awards.data)
+  if(streaks.error || !streaks.data)throw new Error("Could not read milestones")
+  return collection(tx,challenges,streaks.data,catalog,awards)
 }
 
 export default function Milestones(){

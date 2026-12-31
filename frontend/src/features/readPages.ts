@@ -2,7 +2,7 @@ type Page<T> = { data: T[] | null; count: number | null; error: unknown }
 
 // The API may return fewer rows than requested even when more are available.
 // Count once, then advance by the actual page length in a stable, unique order.
-export async function reportPages<T>(
+export async function readPages<T>(
   signal: AbortSignal,
   fetchPage: (from: number, to: number, options: { count?: "exact" }) => PromiseLike<Page<T>>,
   key: (row: T) => string
@@ -15,13 +15,13 @@ export async function reportPages<T>(
     const {data, count, error} = await fetchPage(rows.length, rows.length + 999,
       total === null ? {count: "exact"} : {})
     signal.throwIfAborted()
-    if (error || !data) throw new Error("Report query failed")
+    if (error || !data) throw new Error("Page query failed")
     if (total === null) total = count
     if (total == null || !Number.isSafeInteger(total) || total < rows.length + data.length ||
-        (!data.length && rows.length < total)) throw new Error("Incomplete report result")
+        (!data.length && rows.length < total)) throw new Error("Incomplete result")
     for (const row of data) {
       const id = key(row)
-      if (!id || seen.has(id)) throw new Error("Unstable report order")
+      if (!id || seen.has(id)) throw new Error("Unstable page order")
       seen.add(id)
       rows.push(row)
     }

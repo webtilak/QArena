@@ -51,10 +51,10 @@ assert.equal(timers.size, 0)
 assert.deepEqual(events, ["failed", "fresh", "failed"])
 console.log("PASS report timeout, retry, late response, cancellation and failure cleanup")
 
-const { reportPages } = await import("./src/features/reportPages.ts")
+const { readPages } = await import("./src/features/readPages.ts")
 const page = (data,count=null) => ({data,count,error:null})
 const collect = (load,controller=new AbortController()) =>
-  reportPages(controller.signal,load,row=>row)
+  readPages(controller.signal,load,row=>row)
 assert.deepEqual(await collect(async()=>page([],0)),[])
 const ids = Array.from({length:10001},(_,i)=>String(i))
 for (const cap of [1, 400, 1000]) {

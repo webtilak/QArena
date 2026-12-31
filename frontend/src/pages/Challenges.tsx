@@ -4,7 +4,7 @@ import { ArrowRight, Search } from "lucide-react"
 import { labModels } from "../components/common/labModels"
 import award from "../assets/arena/award.webp"
 import { useAccount } from "../features/useAccount"
-import { supabase } from "../lib/supabase"
+import { readProgress } from "../features/progressReads"
 import { readWithDeadline } from "../features/readWithDeadline"
 import { challengeList, filterCards, categories, statuses, emptyFilters } from "../features/challengeList"
 import "./challenges.css"
@@ -23,11 +23,7 @@ function Library({owner}:{owner:string}){
   const [filters,setFilters]=useState(emptyFilters)
   useEffect(()=>{
     async function read(signal:AbortSignal){
-      if(!supabase)throw new Error("Missing client")
-      const result=await supabase.from("xp_transactions")
-        .select("challenge_id,verified_at,xp").eq("user_id",owner).abortSignal(signal)
-      if(result.error||!result.data)throw new Error("Could not read progress")
-      return challengeList(result.data)
+      return challengeList(await readProgress(owner, signal))
     }
     return readWithDeadline(read,setLibrary,()=>setFailed(true))
   },[owner,attempt])

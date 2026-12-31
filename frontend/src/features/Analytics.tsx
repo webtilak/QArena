@@ -2,7 +2,10 @@ import { useEffect, useState, type ReactNode } from "react"
 import { Link } from "react-router-dom"
 import { ArrowRight, Bug, CheckCircle2, Flame, RefreshCw, Zap } from "lucide-react"
 import { supabase } from "../lib/supabase"
-import { summarize, type Dataset } from "./analyticsData"
+import { readPages } from "./readPages"
+import { readProgress } from "./progressReads"
+import { readWithDeadline } from "./readWithDeadline"
+import { summarize, type Dataset, type Challenge, type Detail } from "./analyticsData"
 import { levelFor } from "./profileTools"
 import "./dashboard.css"
 import { DailyPractice } from "./DailyPractice"
@@ -11,14 +14,19 @@ import { useDaily } from "./useDaily"
 type Props = { id: string; name: string; email: string; avatar: string; refreshProfile: () => void; pendingProfile:boolean; children: ReactNode }
 
 async function readData(id: string, signal: AbortSignal): Promise<Dataset> {
-  if (!supabase) throw new Error("No client")
-  const [labs, tx, reports] = await Promise.all([
-    supabase.from("challenges").select("id,title,difficulty,bug_count,max_xp").abortSignal(signal),
-    supabase.from("xp_transactions").select("report_id,challenge_id,verified_at,xp").eq("user_id",id).abortSignal(signal),
-    supabase.from("bug_reports").select("id,title").eq("user_id",id).not("verified_at","is",null).abortSignal(signal)
+  const client = supabase
+  if (!client) throw new Error("No client")
+  const [labs, entries, details] = await Promise.all([
+    readPages<Challenge>(signal, (from, to, options) => client.from("challenges")
+      .select("id,title,difficulty,bug_count,max_xp", options).order("id")
+      .range(from, to).abortSignal(signal), row => row.id),
+    readProgress(id, signal),
+    readPages<Detail>(signal, (from, to, options) => client.from("bug_reports")
+      .select("id,title", options).eq("user_id", id).not("verified_at", "is", null)
+      .order("id").range(from, to).abortSignal(signal), row => row.id)
   ])
-  if (labs.error || tx.error || reports.error || !labs.data.length) throw new Error("Could not load analytics")
-  return { labs: labs.data, entries: tx.data, details: reports.data }
+  if (!labs.length) throw new Error("Could not load analytics")
+  return { labs, entries, details }
 }
 
 export default function Analytics({id,name,email,avatar,refreshProfile,pendingProfile,children}: Props) {
@@ -26,24 +34,8 @@ export default function Analytics({id,name,email,avatar,refreshProfile,pendingPr
   const [retry,refresh] = useState(0)
   const practice=useDaily(id,retry)
   const [failed,setFailed] = useState(false)
-  useEffect(() => {
-    let live = true
-    const controller = new AbortController()
-    const deadline = window.setTimeout(() => {
-      live = false
-      controller.abort()
-      setFailed(true)
-    }, 12000)
-    readData(id, controller.signal)
-      .then(value => { if (live) setData(value) })
-      .catch(() => { if (live) setFailed(true) })
-      .finally(() => window.clearTimeout(deadline))
-    return () => {
-      live = false
-      window.clearTimeout(deadline)
-      controller.abort()
-    }
-  },[id,retry])
+  useEffect(() => readWithDeadline(signal => readData(id, signal), setData,
+    () => setFailed(true)), [id, retry])
   function reload() { refreshProfile(); setData(null); setFailed(false); refresh(n=>n+1) }
   const [period,setPeriod] = useState(7)
   useEffect(()=>{

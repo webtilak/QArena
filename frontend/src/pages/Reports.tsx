@@ -1,4 +1,4 @@
-import { reportPages } from "../features/reportPages"
+import { readPages } from "../features/readPages"
 import { readWithDeadline } from "../features/readWithDeadline"
 import SubmissionLog from "../features/SubmissionLog"
 import { useEffect, useRef, useState } from "react"
@@ -13,13 +13,13 @@ async function read(owner:string,signal:AbortSignal){
   const client = supabase
   if(!client) throw new Error("Missing client")
   const [reports,labs,points]=await Promise.all([
-    reportPages<SavedReport>(signal,(from,to,options)=>client.from("bug_reports")
+    readPages<SavedReport>(signal,(from,to,options)=>client.from("bug_reports")
       .select("id,challenge_id,title,severity,priority,rule,steps,actual,created_at,verified_at",options)
       .eq("user_id",owner).order("created_at",{ascending:false}).order("id")
       .range(from,to).abortSignal(signal),row=>row.id),
-    reportPages<{id:string;title:string}>(signal,(from,to,options)=>client.from("challenges")
+    readPages<{id:string;title:string}>(signal,(from,to,options)=>client.from("challenges")
       .select("id,title",options).order("id").range(from,to).abortSignal(signal),row=>row.id),
-    reportPages<{report_id:string;xp:number}>(signal,(from,to,options)=>client.from("xp_transactions")
+    readPages<{report_id:string;xp:number}>(signal,(from,to,options)=>client.from("xp_transactions")
       .select("report_id,xp",options).eq("user_id",owner).order("report_id")
       .range(from,to).abortSignal(signal),row=>row.report_id)
   ])

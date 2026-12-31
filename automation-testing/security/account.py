@@ -16,6 +16,9 @@ errors = []
 registered = False
 dashboard_reads = []
 paged_reports = False
+paged_progress = False
+break_progress = False
+progress_reads = []
 offsets = {key: [] for key in ("bug_reports","challenges","xp_transactions")}
 
 def session(level):
@@ -24,6 +27,34 @@ def session(level):
     # Nonfunctional test payloads for the client's local assurance-level decoder.
     token = enc({"alg":"HS256"})+"."+enc({"aal":level,"exp":int(time.time())+3600,"sub":user["id"]})+".dGVzdA"
     return dict(access_token=token, refresh_token="fixture", user=user, expires_in=3600, token_type="bearer")
+
+def progress_page(route, table):
+    # Model a server that returns at most one row, even for a larger requested range.
+    request = route.request
+    query = parse_qs(urlparse(request.url).query)
+    if table not in ("achievements", "challenges"):
+        assert query["user_id"] == ["eq."+user["id"]]
+    if table == "bug_reports":
+        assert query["verified_at"] == ["not.is.null"]
+    start = int(query.get("offset", ["0"])[0])
+    progress_reads.append((table, start, query.get("order"), request.headers.get("prefer")))
+    rows = {
+        "xp_transactions": [dict(report_id=key, challenge_id=lab, xp=20, verified_at=f"2026-12-3{i}T01:00:00Z")
+                            for i, (key, lab) in enumerate([("a","login"), ("b","registration")])],
+        "bug_reports": [dict(id="a",title="Login finding"), dict(id="b",title="Registration finding")],
+        "challenges": [dict(id=lab,title=lab.title(),difficulty="Easy",bug_count=5,max_xp=100)
+                       for lab in ("login", "registration")],
+        "achievements": [dict(id="first",title="First verified report"),dict(id="all_round",title="Try every lab")],
+        "user_achievements": [dict(achievement_id="first",awarded_at="2026-12-30T01:00:00Z")],
+        "user_streaks": [dict(starts_on="2026-12-30",days_active=2)]
+    }[table]
+    total = len(rows)
+    part = rows[start:start+1]
+    if break_progress and table == "xp_transactions" and start == 1:
+        part = []
+    return route.fulfill(json=part, status=206 if len(part)<total else 200, headers={
+        "Access-Control-Allow-Origin":origin, "Access-Control-Expose-Headers":"Content-Range",
+        "Content-Range":f"{start}-{start}/{total}" if part else f"*/{total}"})
 
 def mock(route):
     global registered
@@ -36,7 +67,11 @@ def mock(route):
     path = urlparse(req.url).path
     calls.append((req.method,path))
     def send(body,status=200):
-        route.fulfill(json=body,status=status,headers={"Access-Control-Allow-Origin":origin})
+        headers = {"Access-Control-Allow-Origin":origin}
+        if isinstance(body,list) and "count=exact" in req.headers.get("prefer",""):
+            headers["Access-Control-Expose-Headers"] = "Content-Range"
+            headers["Content-Range"] = f"0-{len(body)-1}/{len(body)}" if body else "*/0"
+        route.fulfill(json=body,status=status,headers=headers)
     if path.endswith("/recover"):
         assert parse_qs(urlparse(req.url).query)["redirect_to"] == [origin+"/reset-password"]
         return send({})
@@ -59,6 +94,10 @@ def mock(route):
     if registered and path == "/rest/v1/rpc/qa_sync_badges":
         return send(True)
     if registered and req.method == "GET":
+        table = path.rsplit("/",1)[1]
+        if paged_progress and table in ("xp_transactions","bug_reports","challenges","achievements",
+                                        "user_achievements","user_streaks"):
+            return progress_page(route,table)
         if path == "/rest/v1/achievements":
             return send([dict(id="first",title="First verified report")])
         if path in ("/rest/v1/user_streaks","/rest/v1/user_achievements"):
@@ -383,6 +422,32 @@ with sync_playwright() as pw:
     print("PASS 1001 reports under a 400-row cap, deep link, XP, search and CSV")
     expect(p.get_by_role("button",name="Export CSV (1)")).to_be_enabled()
     print("PASS history isolation, filters, original report link and export control")
+    paged_progress = True
+    p.goto(origin+"/dashboard")
+    total_xp = p.locator(".qd-stats section").filter(has_text="Total XP").locator("strong")
+    expect(total_xp).to_have_text("40")
+    expect(p.get_by_text("Registration finding",exact=True)).to_be_visible()
+    expect(p.locator(".qd-stats")).to_contain_text("of 2 challenges")
+    p.goto(origin+"/challenges")
+    expect(p.locator(".qc-heading")).to_contain_text("40 /")
+    expect(p.locator("article[data-lab=registration]")).to_contain_text("20/100 XP")
+    p.goto(origin+"/milestones")
+    expect(p.get_by_test_id("milestone-xp")).to_have_text("40 XP earned")
+    expect(p.get_by_role("progressbar",name="Try every lab")).to_have_attribute("value","2")
+    for table, visits in {"xp_transactions":3,"challenges":2,"bug_reports":1,"achievements":1}.items():
+        reads = [r for r in progress_reads if r[0] == table]
+        assert [r[1] for r in reads] == [0,1]*visits, reads
+        for _, start, order, prefer in reads:
+            assert order and ("count=exact" in (prefer or "")) == (start == 0), reads
+    break_progress = True
+    p.goto(origin+"/dashboard")
+    expect(p.get_by_role("alert")).to_contain_text("Couldn’t load practice data")
+    expect(total_xp).to_have_count(0)
+    break_progress = False
+    p.get_by_role("button",name="Try again",exact=True).click()
+    expect(total_xp).to_have_text("40")
+    paged_progress = False
+    print("PASS 40 XP across dashboard, challenges and milestones under a one-row cap, partial failure and retry")
     # Hold the first progress read, even after abort. Retry must still work.
     p.add_init_script("""(() => {
       if (location.pathname !== '/challenges') return
