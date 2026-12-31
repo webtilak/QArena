@@ -1,11 +1,10 @@
 import Loading from "@/components/common/Loading"
-import Analytics from "../features/Analytics"
-import { useEffect, useState, type ReactNode, type SyntheticEvent } from "react"
+import { useState, type ReactNode, type SyntheticEvent } from "react"
 import { Link, Navigate, useLocation } from "react-router-dom"
 import { Bug, Eye, EyeOff } from "lucide-react"
 import { supabase } from "../lib/supabase"
 import { useAccount } from "../features/useAccount"
-import { authMessage, checkForm, displayName } from "../features/account"
+import { authMessage, checkForm } from "../features/account"
 
 const field = "mt-2 block w-full rounded-xl border border-white/15 bg-black/30 p-3 text-white focus:outline-violet-400"
 const button = "w-full rounded-xl bg-violet-600 p-3 font-semibold hover:bg-violet-500 disabled:opacity-50"
@@ -113,57 +112,6 @@ function Credentials({ register }: { register: boolean }) {
   </Panel>
 }
 
-function Profile({ id, name, email }: { id: string; name: string; email: string }) {
-  const [profile, setProfile] = useState<{ display_name: string; avatar: string | null }>()
-  const [problem, setProblem] = useState("")
-  const [retry, setRetry] = useState(0)
-  function refreshProfile() {
-    setProblem("")
-    setRetry(n => n + 1)
-  }
-  useEffect(() => {
-    let live = true
-    const client = supabase
-    if (!client) return
-    const controller = new AbortController()
-    const deadline = window.setTimeout(() => {
-      live = false
-      controller.abort()
-      setProblem("Your profile could not be loaded. Please try again.")
-    }, 12000)
-    async function load() {
-      if (!client) return
-      const read = () => client.from("profiles").select("display_name,avatar")
-        .eq("user_id", id).abortSignal(controller.signal).maybeSingle()
-      const existing = await read()
-      if (!live) return
-      if (existing.error) throw existing.error
-      if (existing.data) return setProfile(existing.data)
-      // The Step 13 schema sets user_id from auth.uid(). Never supply it from the form.
-      const result = await client.from("profiles").insert({ display_name: name })
-      if (result.error && result.error.code !== "23505") throw result.error
-      if (!live) return
-      const saved = await read()
-      if (saved.error || !saved.data) throw new Error("Missing profile")
-      if (live) setProfile(saved.data)
-    }
-    load().catch(() => {
-      if (live) setProblem("Your profile could not be loaded. Please try again.")
-    }).finally(() => window.clearTimeout(deadline))
-    return () => {
-      live = false
-      window.clearTimeout(deadline)
-      controller.abort()
-    }
-  }, [id, name, retry])
-
-  return <Analytics pendingProfile={!profile && !problem} id={id} name={profile?.display_name || name} email={email}
-    avatar={profile?.avatar ?? ""} refreshProfile={refreshProfile}>
-    <div role="status" className="text-sm text-violet-200">{problem || null}</div>
-    {problem && <button onClick={refreshProfile}>Retry profile</button>}
-  </Analytics>
-}
-
 export default function AccountPages() {
   const user = useAccount()
   const location = useLocation()
@@ -173,10 +121,7 @@ export default function AccountPages() {
   if (!supabase) return <Panel title="Setup needed">Check the project URL and publishable key in .env.local, then restart Vite.</Panel>
   if (user === undefined) return <Panel title="Checking session…"><span role="status"><Loading label="Checking session…" block /></span></Panel>
   if (!user && failed) return <Panel title="Sign-in was not completed"><Link to="/login">Return to login and try again.</Link></Panel>
-  if (user) {
-    if (pathname !== "/dashboard") return <Navigate replace to="/dashboard"/>
-    return <Profile key={user.id} id={user.id} name={displayName(user.user_metadata?.display_name ?? user.user_metadata?.full_name ?? user.user_metadata?.name)} email={user.email ?? ""}/>
-  }
+  if (user) return <Navigate replace to="/dashboard"/>
   if (pathname === "/dashboard") return <Navigate replace to="/login"/>
   return <Credentials key={pathname} register={pathname === "/register"}/>
 }

@@ -2,7 +2,7 @@ import { lazy, Suspense } from "react"
 import { Routes, Route, Navigate, useLocation } from "react-router-dom"
 import MemberShell from "@/components/layout/MemberShell"
 
-import AccountPages from "@/pages/AccountPages"
+const Dashboard = lazy(() => import("./pages/Dashboard"))
 
 const Support = lazy(() => import("./pages/Support"))
 const Milestones = lazy(() => import("./pages/Milestones"))
@@ -27,7 +27,7 @@ export default function Members() {
     <Routes>
       <Route path="/support" element={<Support />} />
       <Route path="/milestones" element={<Milestones />} />
-      <Route path="/dashboard" element={<AccountPages />} />
+      <Route path="/dashboard" element={<Dashboard />} />
       <Route path="/reports" element={<Reports />} />
       <Route path="/challenges" element={<Challenges />} />
       <Route path="/challenges/login" element={<LoginChallenge />} />
