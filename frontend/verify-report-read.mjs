@@ -51,7 +51,7 @@ assert.equal(timers.size, 0)
 assert.deepEqual(events, ["failed", "fresh", "failed"])
 console.log("PASS report timeout, retry, late response, cancellation and failure cleanup")
 
-const { readPages } = await import("./src/features/readPages.ts")
+const { readPages, readRange } = await import("./src/features/readPages.ts")
 const page = (data,count=null) => ({data,count,error:null})
 const collect = (load,controller=new AbortController()) =>
   readPages(controller.signal,load,row=>row)
@@ -80,3 +80,31 @@ await assert.rejects(collect(async()=>{
 },stopped),{name:"AbortError"})
 assert.equal(reads,1)
 console.log("PASS report paging, 10001 rows, capped responses, partial failures and abort")
+
+// History should fetch just the current page, even when the API caps each response.
+for (const count of [0,1,9,10,11,20,21,23,10001]) {
+  for (const cap of [1,4,10,1000]) {
+    for (const start of [0,10,20,10000].filter(n=>n===0 || n<count)) {
+      const source = ids.slice(0,count)
+      const expected = source.slice(start,start+10)
+      const calls = []
+      const result = await readRange(new AbortController().signal, async (from,to,options)=>{
+        assert.equal(to,start+9)
+        assert.deepEqual(options,from===start?{count:"exact"}:{})
+        calls.push(from)
+        return page(source.slice(from,Math.min(from+cap,to+1)),from===start?count:null)
+      },row=>row,start,10)
+      assert.deepEqual(result,{rows:expected,hasNext:start+10<count})
+      assert.deepEqual(calls,Array.from({length:Math.max(1,Math.ceil(expected.length/cap))},(_,i)=>start+i*cap))
+    }
+  }
+}
+const range = (load, start=10, limit=10)=>readRange(new AbortController().signal,load,row=>row,start,limit)
+await assert.rejects(range(async()=>page(ids.slice(0,11),50)))
+await assert.rejects(range(async from=>from===10?page(["a"],30):page([])))
+await assert.rejects(range(async from=>from===10?page(["a"],30):page(["a"])))
+await assert.rejects(range(async()=>page(["a"])))
+for (const [from,size] of [[-1,10],[0,0],[1.5,10],[0,Infinity]]) {
+  await assert.rejects(range(async()=>page([],0),from,size),RangeError)
+}
+console.log("PASS bounded history reads, exact boundaries, capped pages and incomplete results")

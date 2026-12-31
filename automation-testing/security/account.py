@@ -15,6 +15,8 @@ calls = []
 errors = []
 registered = False
 dashboard_reads = []
+history_case = "normal"
+history_reads = []
 paged_reports = False
 paged_progress = False
 break_progress = False
@@ -55,6 +57,27 @@ def progress_page(route, table):
     return route.fulfill(json=part, status=206 if len(part)<total else 200, headers={
         "Access-Control-Allow-Origin":origin, "Access-Control-Expose-Headers":"Content-Range",
         "Content-Range":f"{start}-{start}/{total}" if part else f"*/{total}"})
+
+def history_page(route, args):
+    assert args["order"] == ["ticket.desc"]
+    start = int(args["offset"][0])
+    limit = int(args["limit"][0])
+    exact = "count=exact" in route.request.headers.get("prefer","")
+    outcome = args.get("outcome", [""])[0]
+    history_reads.append((start,limit,exact,outcome))
+    attempts = [dict(ticket=t, challenge_id="login", report_id=None, created_at="2026-12-30T01:00:00Z",
+                     details=dict(title=f"Attempt {t}"), feedback="Fixture", has_image=False,
+                     outcome="Accepted" if t%2 else "Rejected") for t in range(1023,1000,-1)]
+    if outcome:
+        attempts = [a for a in attempts if "eq."+a["outcome"] == outcome]
+    rows = attempts[start:start+min(limit,4)]
+    if history_case == "missing" and start == 14:
+        rows = []
+    bounds = f"{start}-{start+len(rows)-1}" if rows else "*"
+    total = str(len(attempts)) if exact else "*"
+    return route.fulfill(json=rows, status=206 if rows else 200, headers={
+        "Access-Control-Allow-Origin":origin, "Access-Control-Expose-Headers":"Content-Range",
+        "Content-Range":bounds+"/"+total})
 
 def mock(route):
     global registered
@@ -136,6 +159,8 @@ def mock(route):
         if path == "/rest/v1/qa_attempts":
             args = parse_qs(urlparse(req.url).query)
             assert args["user_id"] == ["eq."+user["id"]]
+            if history_case != "normal":
+                return history_page(route,args)
             if args.get("outcome") == ["eq.Rejected"]:
                 return send([])
             return send([dict(ticket=912,challenge_id="login",report_id="example",
@@ -341,6 +366,44 @@ with sync_playwright() as pw:
     expect(p.get_by_role("button", name="Export CSV")).to_have_count(0)
     history.get_by_label("Submission outcome").select_option("Rejected")
     expect(history).to_contain_text("No submissions for this filter.")
+    # Check the ten-row UI against a server returning at most four attempts per request.
+    history_case = "capped"
+    outcome = history.get_by_label("Submission outcome")
+    tickets = history.locator("summary b")
+    newer = history.get_by_role("button",name="Previous",exact=True)
+    older = history.get_by_role("button",name="Next",exact=True)
+    def check_history(first, numbers, result=""):
+        expected = [f"QA-{t}" for t in numbers]
+        expect(tickets).to_have_text(expected)
+        reads = [(first+i,10-i,i==0,result) for i in range(0,len(expected),4)]
+        assert history_reads == reads, history_reads
+        history_reads.clear()
+    outcome.select_option("All")
+    check_history(0,range(1023,1013,-1))
+    expect(newer).to_be_disabled()
+    history_case = "missing"
+    older.click()
+    retry_history = history.get_by_role("button",name="History unavailable · Retry")
+    expect(retry_history).to_be_visible()
+    expect(tickets).to_have_count(0)
+    assert history_reads == [(10,10,True,""),(14,6,False,"")], history_reads
+    history_reads.clear()
+    history_case = "capped"
+    retry_history.click()
+    check_history(10,range(1013,1003,-1))
+    older.click()
+    check_history(20,[1003,1002,1001])
+    expect(older).to_be_disabled()
+    newer.click()
+    check_history(10,range(1013,1003,-1))
+    outcome.select_option("Rejected")
+    check_history(0,range(1022,1002,-2),"eq.Rejected")
+    expect(newer).to_be_disabled()
+    older.click()
+    check_history(10,[1002],"eq.Rejected")
+    expect(older).to_be_disabled()
+    history_case = "normal"
+    print("PASS 23 attempts under a four-row cap, navigation, filter reset and retry")
     history.get_by_label("Submission outcome").select_option("All")
     history.locator("summary").click()
     # Mock only image operations. Leave all other SDK requests on the normal fixture.

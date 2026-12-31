@@ -1,3 +1,4 @@
+import { readRange } from "./readPages"
 import { readWithDeadline } from "./readWithDeadline"
 import { useEffect, useRef, useState } from "react"
 import { Link } from "react-router-dom"
@@ -82,23 +83,30 @@ type HistoryProps = {
   onRetry: () => void
 }
 
+const pageSize = 10
+
 function HistoryPage({owner, filter, page, go, onRetry}: HistoryProps) {
-  const [rows,show]=useState<Attempt[]|null>(null)
+  const [result,show]=useState<{rows:Attempt[];hasNext:boolean}|null>(null)
   const [failed,fail]=useState(false)
   useEffect(()=>{
     async function read(signal:AbortSignal){
-      if(!supabase)throw Error()
-      let query=supabase.from("qa_attempts").select("ticket,challenge_id,report_id,created_at,details,feedback,has_image,outcome").eq("user_id",owner)
-      if(filter!=="All")query=query.eq("outcome",filter)
-      const {data,error}=await query.order("ticket",{ascending:false}).range(page*10,page*10+10).abortSignal(signal)
-      if(error || !data)throw Error()
-      return data as Attempt[]
+      const client = supabase
+      if(!client)throw Error()
+      return readRange<Attempt>(signal, (from, to, options) => {
+        let query = client.from("qa_attempts")
+          .select("ticket,challenge_id,report_id,created_at,details,feedback,has_image,outcome", options)
+          .eq("user_id",owner)
+        if(filter!=="All")query=query.eq("outcome",filter)
+        return query.order("ticket",{ascending:false}).range(from,to).abortSignal(signal)
+      }, row => Number.isSafeInteger(row.ticket) && row.ticket > 0 ? String(row.ticket) : "",
+      page * pageSize, pageSize)
     }
     return readWithDeadline(read,show,()=>fail(true))
   },[owner,page,filter])
+  const rows = result?.rows
   return <>
     {failed?<button onClick={onRetry}>History unavailable · Retry</button>:!rows?<p>Reading history…</p>:
-      !rows.length?<p>No submissions for this filter.</p>:rows.slice(0,10).map(row=>{
+      !rows.length?<p>No submissions for this filter.</p>:rows.map(row=>{
         const d=row.details
         return <details key={row.ticket}>
           <summary><b>QA-{row.ticket}</b> <span data-result={row.outcome}>{row.outcome}</span> {d.title}</summary>
@@ -112,7 +120,7 @@ function HistoryPage({owner, filter, page, go, onRetry}: HistoryProps) {
           {row.outcome==="Rejected"&&<Link to={"/challenges/"+row.challenge_id}>Try again →</Link>}
         </details>
       })}
-    {rows&&(page>0||rows.length>10)&&<header><button disabled={!page} onClick={()=>go(page-1)}>Previous</button>
-      Page {page+1}<button disabled={rows.length<=10} onClick={()=>go(page+1)}>Next</button></header>}
+    {result&&(page>0||result.hasNext)&&<header><button disabled={!page} onClick={()=>go(page-1)}>Previous</button>
+      Page {page+1}<button disabled={!result.hasNext} onClick={()=>go(page+1)}>Next</button></header>}
   </>
 }
