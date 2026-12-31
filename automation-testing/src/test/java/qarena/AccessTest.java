@@ -28,6 +28,14 @@ public class AccessTest {
         }
     }
 
+    private static void followAccountLink(Page page, String base, String path) {
+        // The heading may be in the DOM while the opening screen still blocks input.
+        Locator link = page.locator("#qa-screen[hidden] ~ #root:not([inert]) main a[href='" + path + "']");
+        link.click(new Locator.ClickOptions().setTimeout(15000));
+        page.waitForURL(base + path, new Page.WaitForURLOptions().setTimeout(15000));
+        assertThat(page).hasURL(base + path);
+    }
+
     @Test public void loginDashboardAndLogout() {
         try (Playwright engine = Playwright.create()) {
             BrowserType type = switch (System.getProperty("browser","chromium")) {
@@ -61,9 +69,10 @@ public class AccessTest {
                     assertThat(page.locator("h1")).hasText("Welcome back");
                     assertThat(page.locator("nav, input[name=title]")).hasCount(0);
                 }
-                page.locator("a[href='/register']").click();
+                followAccountLink(page, base, "/register");
                 assertThat(page.locator("h1")).hasText("Create your account");
-                page.locator("a[href='/login']").click();
+                assertThat(page.locator("input[name=confirm]")).isVisible();
+                followAccountLink(page, base, "/login");
                 // Both forms have email and password fields. Wait for React to replace registration.
                 assertThat(page).hasURL(base+"/login");
                 assertThat(page.locator("h1")).hasText("Welcome back");

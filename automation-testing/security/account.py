@@ -61,7 +61,19 @@ def mock(route):
         if path == "/rest/v1/profiles":
             name = "Tester" if calls.count(("GET",path)) == 1 else "Updated"
             return send([{"display_name":name,"avatar":""}])
+        if path == "/rest/v1/qa_attempts":
+            args = parse_qs(urlparse(req.url).query)
+            assert args["user_id"] == ["eq."+user["id"]]
+            if args.get("outcome") == ["eq.Rejected"]:
+                return send([])
+            return send([dict(ticket=912,challenge_id="login",report_id="example",
+                              created_at="2026-12-30T01:00:00Z",details=dict(title="Login issue"),
+                              feedback="Confirmed",has_image=False,outcome="Accepted")])
         if path == "/rest/v1/bug_reports":
+            if "verified_at" not in query:
+                return send([dict(id="example",title="Original login issue",challenge_id="login",
+                                  severity="High",priority="High",steps="Open",actual="Error",rule="test",
+                                  created_at="2026-12-30T01:00:00Z",verified_at=None)])
             assert query["verified_at"] == ["not.is.null"]
             return send([dict(id="example",title="Verified login issue")])
         if path == "/rest/v1/xp_transactions":
@@ -246,6 +258,24 @@ with sync_playwright() as pw:
     assert p.evaluate("dailyCalls.map(c=>c.args.p_choice)") == [None,1,None,None]
     print("PASS stalled read cancelled and manual reload recovered")
     print("PASS registered dashboard and session recheck")
+    start = len(calls)
+    p.goto(origin+"/reports?attempts=1")
+    history = p.get_by_role("region",name="Submission history")
+    expect(history.locator("summary")).to_contain_text("QA-912")
+    reads = [path.split("/")[-1] for method,path in calls[start:]
+             if method == "GET" and path.startswith("/rest/v1/")]
+    print("Direct history reads", reads)
+    assert reads == ["qa_attempts"], reads
+    expect(p.get_by_role("button", name="Export CSV")).to_have_count(0)
+    history.get_by_label("Submission outcome").select_option("Rejected")
+    expect(history).to_contain_text("No submissions for this filter.")
+    history.get_by_label("Submission outcome").select_option("All")
+    history.locator("summary").click()
+    history.get_by_role("link", name="View original report").click()
+    expect(p.get_by_role("dialog")).to_contain_text("Original login issue")
+    p.get_by_role("button",name="Close report").click()
+    expect(p.get_by_role("button",name="Export CSV (1)")).to_be_enabled()
+    print("PASS history isolation, filters, original report link and export control")
     assert calls.count(registration) == 1
     print("PASS email request, enrollment, invalid code, required birthday")
     user["factors"].append(dict(id="backup",status="verified",factor_type="totp",friendly_name="Backup"))

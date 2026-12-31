@@ -1,3 +1,4 @@
+import { reportRead } from "./reportRead"
 import { useEffect, useState } from "react"
 import { Link } from "react-router-dom"
 import { supabase } from "../lib/supabase"
@@ -60,17 +61,15 @@ function HistoryPage({owner, filter, page, go, onRetry}: HistoryProps) {
   const [rows,show]=useState<Attempt[]|null>(null)
   const [failed,fail]=useState(false)
   useEffect(()=>{
-    let live=true
-    async function read(){
+    async function read(signal:AbortSignal){
       if(!supabase)throw Error()
       let query=supabase.from("qa_attempts").select("ticket,challenge_id,report_id,created_at,details,feedback,has_image,outcome").eq("user_id",owner)
       if(filter!=="All")query=query.eq("outcome",filter)
-      const {data,error}=await query.order("ticket",{ascending:false}).range(page*10,page*10+10)
-      if(error)throw error
-      if(live)show(data as Attempt[])
+      const {data,error}=await query.order("ticket",{ascending:false}).range(page*10,page*10+10).abortSignal(signal)
+      if(error || !data)throw Error()
+      return data as Attempt[]
     }
-    read().catch(()=>{if(live)fail(true)})
-    return ()=>{live=false}
+    return reportRead(read,show,()=>fail(true))
   },[owner,page,filter])
   return <>
     {failed?<button onClick={onRetry}>History unavailable · Retry</button>:!rows?<p>Reading history…</p>:

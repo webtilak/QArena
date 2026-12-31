@@ -1,3 +1,4 @@
+import { reportRead } from "../features/reportRead"
 import SubmissionLog from "../features/SubmissionLog"
 import { useEffect, useRef, useState } from "react"
 import { Link, useSearchParams } from "react-router-dom"
@@ -7,13 +8,13 @@ import { supabase } from "../lib/supabase"
 import { blank, csv, filterRows, formatReport, pageSize, paginate, type Row, type SavedReport } from "../features/reportData"
 import "./reports.css"
 
-async function read(owner:string){
+async function read(owner:string,signal:AbortSignal){
   if(!supabase) throw new Error("Missing client")
   const [reports,labs,points]=await Promise.all([
     supabase.from("bug_reports").select("id,challenge_id,title,severity,priority,rule,steps,actual,created_at,verified_at")
-      .eq("user_id",owner).order("created_at",{ascending:false}).order("id"),
-    supabase.from("challenges").select("id,title"),
-    supabase.from("xp_transactions").select("report_id,xp").eq("user_id",owner)
+      .eq("user_id",owner).order("created_at",{ascending:false}).order("id").abortSignal(signal),
+    supabase.from("challenges").select("id,title").abortSignal(signal),
+    supabase.from("xp_transactions").select("report_id,xp").eq("user_id",owner).abortSignal(signal)
   ])
   if(reports.error||labs.error||points.error) throw new Error("Report query failed")
   const titles=new Map<string,string>(labs.data.map(l=>[l.id,l.title]))
@@ -51,42 +52,53 @@ function Detail({row,close}:{row:Row;close:()=>void}){
 }
 export default function Reports(){
   const owner=useAccount()?.id
+  return owner ? <ReportViews key={owner} owner={owner}/> : null
+}
+
+function ReportViews({owner}:{owner:string}){
   const [rows,setRows]=useState<Row[]|null>(null)
   const [error,setError]=useState(false)
-  const [retry,setRetry]=useState(0)
   const [f,set]=useState(blank)
   const [page,setPage]=useState(1)
   const [params,change]=useSearchParams()
   const [active,openReport]=useState<string|null>(null)
+  const history=params.has("attempts")
   const id=active??params.get("report")
   function close(){
     openReport(null)
     if(params.has("report"))change({},{replace:true})
   }
   useEffect(()=>{
-    if(!owner)return
-    let live=true
-    read(owner).then(data=>{if(live)setRows(data)}).catch(()=>{if(live)setError(true)})
-    return ()=>{live=false}
-  },[owner,retry])
+    if(history || rows || error)return
+    return reportRead(signal=>read(owner,signal),setRows,()=>setError(true))
+  },[owner,history,rows,error])
   function update(patch:Partial<typeof blank>){set({...f,...patch});setPage(1)}
-  if(error)return <main className="qr"><p role="alert">We couldn’t load your reports.</p><button onClick={()=>{setError(false);setRetry(n=>n+1)}}>Try again</button></main>
-  if(!rows)return <main className="qr" aria-busy="true"><p role="status">Loading reports…</p><div className="qd-loading"/></main>
-  const selected=rows.find(r=>r.id===id)
-  const invalid=Boolean(f.from&&f.to&&f.from>f.to)
-  const matches=filterRows(rows,f)
-  const pages=Math.ceil(matches.length/pageSize)
-  const challenges=new Map(rows.map(r=>[r.challenge_id,r.challenge]))
+  const matches=history || !rows ? [] : filterRows(rows,f)
   return <main className="qr">
     <div className="qr-row"><div><h1>My reports</h1><p>Review your submissions and earned XP.</p></div>
-      <button hidden={params.has("attempts")} className="qr-export" disabled={!matches.length} onClick={()=>download(matches)}>
-        <Download size={16}/>Export CSV ({matches.length})</button></div>
-    <div className="qa48-row"><Link to="/reports" aria-current={params.has("attempts")?undefined:"page"}>Original reports</Link>
-      <Link to="/reports?attempts=1" aria-current={params.has("attempts")?"page":undefined}>Submission history →</Link></div>
-    {params.has("attempts")&&owner&&<SubmissionLog key={owner} owner={owner}/>}
-    {id&&!selected&&<p role="alert">Report unavailable. <button onClick={()=>change({},{replace:true})}>Dismiss</button></p>}
+      {!history && rows && <button className="qr-export" disabled={!matches.length} onClick={()=>download(matches)}>
+        <Download size={16}/>Export CSV ({matches.length})</button>}</div>
+    <div className="qa48-row"><Link to="/reports" aria-current={history?undefined:"page"}>Original reports</Link>
+      <Link to="/reports?attempts=1" aria-current={history?"page":undefined}>Submission history →</Link></div>
+    {history ? <SubmissionLog owner={owner}/> :
+      error ? <><p role="alert">We couldn’t load your reports.</p><button onClick={()=>setError(false)}>Try again</button></> :
+      !rows ? <div aria-busy="true"><p role="status">Loading reports…</p><div className="qd-loading"/></div> :
+      <Originals {...{rows,matches,id,close,openReport,f,page,setPage,update}}/>}
+  </main>
+}
+
+function Originals({rows,matches,id,close,openReport,f,page,setPage,update}:{
+  rows:Row[]; matches:Row[]; id:string|null; close:()=>void; openReport:(id:string)=>void
+  f:typeof blank; page:number; setPage:(n:number)=>void; update:(patch:Partial<typeof blank>)=>void
+}){
+  const selected=rows.find(r=>r.id===id)
+  const invalid=Boolean(f.from&&f.to&&f.from>f.to)
+  const pages=Math.ceil(matches.length/pageSize)
+  const challenges=new Map(rows.map(r=>[r.challenge_id,r.challenge]))
+  return <>
+    {id&&!selected&&<p role="alert">Report unavailable. <button onClick={close}>Dismiss</button></p>}
     {selected&&<Detail row={selected} close={close}/>}
-    {params.has("attempts")?null:!rows.length?<section className="qr-box"><h2>No reports yet</h2><Link to="/challenges">Start a challenge →</Link></section>:
+    {!rows.length?<section className="qr-box"><h2>No reports yet</h2><Link to="/challenges">Start a challenge →</Link></section>:
     <section className="qr-box" aria-label="Report history">
       <div className="qr-filters">
         <label>Search<input type="search" placeholder="Bug ID, title or details" value={f.search} onChange={e=>update({search:e.target.value})}/></label>
@@ -112,5 +124,5 @@ export default function Reports(){
       {pages>1&&<div className="qr-row"><button disabled={page===1} onClick={()=>setPage(page-1)}>Previous</button>
         <span>Page {page} of {pages}</span><button disabled={page===pages} onClick={()=>setPage(page+1)}>Next</button></div>}
     </section>}
-  </main>
+  </>
 }

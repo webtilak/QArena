@@ -48,7 +48,7 @@ final class MemberFixture {
                 if(table==='qa_attempts'){
                   let data=JSON.parse(sessionStorage.getItem('test.attempts')||'[]');
                   return {select(){return this},eq(key,value){data=data.filter(r=>r[key]===value);return this},
-                    order(){return this},range(a,b){return {data:data.slice(a,b+1),error:null}}};
+                    order(){return this},range(a,b){return {data:data.slice(a,b+1),error:null,abortSignal(){return this}}}};
                 }
                 // Profile editor fixture
                 const data = table==='challenges' ? [{id:'calculator',title:'Calculator',difficulty:'Easy',bug_count:5,max_xp:100}]
