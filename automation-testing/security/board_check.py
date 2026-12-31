@@ -132,6 +132,41 @@ with sync_playwright() as pw:
     page.get_by_role("button", name="This week").click()
     expect(table).to_be_visible()
     assert queries[-1]["p_period"] == "week"
+    # Simulate a fetch adapter that receives abort but resolves late.
+    page.evaluate("""() => {
+      const send = window.fetch.bind(window)
+      window.fetch = (input, options) => {
+        if (String(input.url || input).endsWith('/rpc/qa_board_page') && !window.releaseBoard) {
+          const signal = options?.signal || input.signal
+          signal.addEventListener('abort', () => { window.boardAborted = true })
+          return new Promise(resolve => {
+            window.releaseBoard = () => resolve(new Response(JSON.stringify({
+              alias:null, mine:null, total:0, top:[], topCount:0,
+              current:1, matched:0, pages:1, rows:[]
+            }), {headers:{'Content-Type':'application/json'}}))
+          })
+        }
+        return send(input, options)
+      }
+    }""")
+    refresh = page.get_by_role("button", name="Refresh", exact=True)
+    refresh.click()
+    page.wait_for_function("window.boardAborted === true", timeout=18000)
+    expect(page.get_by_role("alert")).to_contain_text("Could not load scores")
+    refresh.click()
+    expect(table.locator("tbody tr")).to_have_count(10)
+    page.evaluate("async () => { window.releaseBoard(); await new Promise(r=>setTimeout(r, 0)) }")
+    expect(table.locator("tbody tr")).to_have_count(10)
+    expect(page.get_by_role("alert")).to_have_count(0)
+    print("PASS", engine, "timeout, refresh and late response isolation")
+    before = len(queries)
+    page.get_by_role("button", name="Next", exact=True).click()
+    expect(table.locator("tbody tr")).to_have_count(3)
+    search.fill("   ")
+    expect(page.get_by_role("button", name="Next", exact=True)).to_be_disabled()
+    expect(table.locator("tbody tr")).to_have_count(3)
+    assert queries[before:] == [dict(p_period="week", p_search="", p_page=2)]
+    print("PASS", engine, "whitespace preserved pagination without redundant search")
     assert not errors, errors
     browser.close()
     print("PASS",engine,"pagination, search, period reset, missing chunk recovery")

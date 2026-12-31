@@ -22,6 +22,7 @@ export default function Leaderboard() {
 function Standings({ account }: { account: string }) {
   const [period,setPeriod] = useState("all")
   const [search,setSearch] = useState("")
+  const query = search.trim()
   const [page,setPage] = useState(1)
   const [data,setData] = useState<BoardPage | null>(null)
   const [loading,setLoading] = useState(true)
@@ -38,18 +39,25 @@ function Standings({ account }: { account: string }) {
     async function read() {
       if (!supabase) throw new Error()
       const {data: result,error: problem} = await supabase.rpc("qa_board_page", {
-        p_period: period, p_search: search.trim(), p_page: page
+        p_period: period, p_search: query, p_page: page
       }).abortSignal(controller.signal)
       if (problem || !isBoardPage(result)) throw new Error()
       if (active) setData(result)
     }
-    const deadline = window.setTimeout(() => controller.abort(), 12000)
+    const message = "Could not load scores. Check your connection and try again."
+    // A cancelled transport may settle late or never settle at all.
+    const deadline = window.setTimeout(() => {
+      active = false
+      controller.abort()
+      setError(message)
+      setLoading(false)
+    }, 12000)
     const timer = window.setTimeout(() => {
-      read().catch(()=>{ if (active) setError("Could not load scores. Check your connection and try again.") })
+      read().catch(()=>{ if (active) setError(message) })
         .finally(()=>{ window.clearTimeout(deadline); if (active) setLoading(false) })
-    },search ? 250 : 0)
+    },query ? 250 : 0)
     return ()=>{active=false; window.clearTimeout(deadline); window.clearTimeout(timer); controller.abort()}
-  },[period,version,search,page])
+  },[period,version,query,page])
 
   async function change(value: string) {
     if (saving || !supabase) return
@@ -122,7 +130,14 @@ function Standings({ account }: { account: string }) {
           <div className="qb-row">
             <h2>Standings <span aria-live="polite">{search.trim()?view.matched+" of ":""}{data.total}</span></h2>
             <label><Search size={16} aria-hidden="true"/><input type="search" maxLength={40} aria-label="Search aliases" placeholder="Search aliases" value={search}
-              onChange={e=>{if(search!==e.target.value){setLoading(true);setError("");setSearch(e.target.value);setPage(1)}}}/></label>
+              onChange={e=>{
+                const next = e.target.value
+                setSearch(next)
+                if (next.trim() === query) return
+                setLoading(true)
+                setError("")
+                setPage(1)
+              }}/></label>
           </div>
           {error?<p role="alert">{error}</p>:loading?<p role="status">Updating standings…</p>:!view.rows.length?<div className="qb-empty"><p role="status">No matching aliases.</p>
             <button className="qb-button" onClick={()=>{setLoading(true);setSearch("");setPage(1)}}>Clear search</button></div>:
