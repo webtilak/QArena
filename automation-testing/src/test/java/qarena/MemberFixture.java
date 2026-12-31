@@ -58,6 +58,7 @@ final class MemberFixture {
                       report_id:r.id,challenge_id:r.challenge_id,verified_at:r.verified_at,xp:20
                     })) : table==='bug_reports' ? reports() : [];
                 return {data,error:null,abortSignal(){return this},select(){return this},eq(){return this},not(){return this},order(){return this},
+                  range(a,b){this.data=data.slice(a,b+1);this.count=data.length;return this},
                   async single(){return {data:{display_name:'Tester',bio:'',avatar:'',github:'',linkedin:''}}},
                   async maybeSingle(){return {data:{display_name:'Tester',avatar:''}}}};
               },

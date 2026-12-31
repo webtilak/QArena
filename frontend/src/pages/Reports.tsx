@@ -1,3 +1,4 @@
+import { reportPages } from "../features/reportPages"
 import { readWithDeadline } from "../features/readWithDeadline"
 import SubmissionLog from "../features/SubmissionLog"
 import { useEffect, useRef, useState } from "react"
@@ -9,17 +10,22 @@ import { blank, csv, filterRows, formatReport, pageSize, paginate, type Row, typ
 import "./reports.css"
 
 async function read(owner:string,signal:AbortSignal){
-  if(!supabase) throw new Error("Missing client")
+  const client = supabase
+  if(!client) throw new Error("Missing client")
   const [reports,labs,points]=await Promise.all([
-    supabase.from("bug_reports").select("id,challenge_id,title,severity,priority,rule,steps,actual,created_at,verified_at")
-      .eq("user_id",owner).order("created_at",{ascending:false}).order("id").abortSignal(signal),
-    supabase.from("challenges").select("id,title").abortSignal(signal),
-    supabase.from("xp_transactions").select("report_id,xp").eq("user_id",owner).abortSignal(signal)
+    reportPages<SavedReport>(signal,(from,to,options)=>client.from("bug_reports")
+      .select("id,challenge_id,title,severity,priority,rule,steps,actual,created_at,verified_at",options)
+      .eq("user_id",owner).order("created_at",{ascending:false}).order("id")
+      .range(from,to).abortSignal(signal),row=>row.id),
+    reportPages<{id:string;title:string}>(signal,(from,to,options)=>client.from("challenges")
+      .select("id,title",options).order("id").range(from,to).abortSignal(signal),row=>row.id),
+    reportPages<{report_id:string;xp:number}>(signal,(from,to,options)=>client.from("xp_transactions")
+      .select("report_id,xp",options).eq("user_id",owner).order("report_id")
+      .range(from,to).abortSignal(signal),row=>row.report_id)
   ])
-  if(reports.error||labs.error||points.error) throw new Error("Report query failed")
-  const titles=new Map<string,string>(labs.data.map(l=>[l.id,l.title]))
-  const xp=new Map<string,number>(points.data.map(t=>[t.report_id,t.xp]))
-  return (reports.data as SavedReport[]).map(r=>formatReport(r,titles.get(r.challenge_id)??r.challenge_id,xp.get(r.id)))
+  const titles=new Map(labs.map(l=>[l.id,l.title]))
+  const xp=new Map(points.map(t=>[t.report_id,t.xp]))
+  return reports.map(r=>formatReport(r,titles.get(r.challenge_id)??r.challenge_id,xp.get(r.id)))
 }
 function download(rows:Row[]){
   const url=URL.createObjectURL(new Blob([csv(rows)],{type:"text/csv;charset=utf-8"}))

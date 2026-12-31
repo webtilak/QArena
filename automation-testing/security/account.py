@@ -1,5 +1,6 @@
 """Cross-browser preview exercise with the real Supabase client and intercepted, synthetic API responses."""
 import base64
+import csv
 import json
 import os
 import time
@@ -14,6 +15,8 @@ calls = []
 errors = []
 registered = False
 dashboard_reads = []
+paged_reports = False
+offsets = {key: [] for key in ("bug_reports","challenges","xp_transactions")}
 
 def session(level):
     def enc(data):
@@ -67,6 +70,30 @@ def mock(route):
         if path == "/rest/v1/profiles":
             name = "Tester" if calls.count(("GET",path)) == 1 else "Updated"
             return send([{"display_name":name,"avatar":""}])
+        if paged_reports and path in ("/rest/v1/bug_reports","/rest/v1/xp_transactions","/rest/v1/challenges"):
+            args = parse_qs(urlparse(req.url).query)
+            table = path.rsplit("/",1)[1]
+            if table != "challenges":
+                assert args["user_id"] == ["eq."+user["id"]]
+            start = int(args.get("offset", ["0"])[0])
+            total = 1 if table == "challenges" else 1001
+            stop = min(total, start + min(400, int(args.get("limit", ["400"])[0])))
+            offsets[table].append(start)
+            rows = []
+            for i in range(start,stop):
+                key = "example" if i == 1000 else f"entry-{i:04}"
+                if table == "bug_reports":
+                    rows.append(dict(id=key,title="Original login issue" if i == 1000 else f"Report {i}",
+                                     challenge_id="login",severity="High",priority="High",steps="Open",
+                                     actual="Error",rule="test",created_at="2026-12-30T01:00:00Z",
+                                     verified_at="2026-12-30T02:00:00Z"))
+                elif table == "xp_transactions":
+                    rows.append(dict(report_id=key,xp=37 if i == 1000 else 20))
+                else:
+                    rows.append(dict(id="login",title="Login"))
+            return route.fulfill(json=rows,status=206 if len(rows)<total else 200,headers={
+                "Access-Control-Allow-Origin":origin,"Access-Control-Expose-Headers":"Content-Range",
+                "Content-Range":f"{start}-{stop-1}/{total}"})
         if path == "/rest/v1/qa_attempts":
             args = parse_qs(urlparse(req.url).query)
             assert args["user_id"] == ["eq."+user["id"]]
@@ -337,9 +364,23 @@ with sync_playwright() as pw:
     assert p.evaluate("images.writes") == [{"p_ticket":912}]*2
     assert p.evaluate("images.reads") == ["eq.912"]*4
     print("PASS screenshot timeout, invalid image, retry, cancellation and confirmed removal")
+    paged_reports = True
     history.get_by_role("link", name="View original report").click()
     expect(p.get_by_role("dialog")).to_contain_text("Original login issue")
     p.get_by_role("button",name="Close report").click()
+    export = p.get_by_role("button",name="Export CSV (1001)",exact=True)
+    expect(export).to_be_enabled()
+    assert offsets == {"bug_reports":[0,400,800],"xp_transactions":[0,400,800],"challenges":[0]}, offsets
+    with p.expect_download() as download:
+        export.click()
+    with download.value.path().open(encoding="utf-8-sig",newline="") as stream:
+        exported = list(csv.reader(stream))
+    assert len(exported) == 1002 and len({row[1] for row in exported[1:]}) == 1001
+    assert exported[-1][1] == "example" and exported[-1][-1] == "37"
+    p.get_by_role("searchbox").fill("Original login issue")
+    expect(p.get_by_role("table",name="Submitted reports")).to_contain_text("37")
+    paged_reports = False
+    print("PASS 1001 reports under a 400-row cap, deep link, XP, search and CSV")
     expect(p.get_by_role("button",name="Export CSV (1)")).to_be_enabled()
     print("PASS history isolation, filters, original report link and export control")
     # Hold the first progress read, even after abort. Retry must still work.
