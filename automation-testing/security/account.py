@@ -74,7 +74,7 @@ def mock(route):
                 return send([])
             return send([dict(ticket=912,challenge_id="login",report_id="example",
                               created_at="2026-12-30T01:00:00Z",details=dict(title="Login issue"),
-                              feedback="Confirmed",has_image=False,outcome="Accepted")])
+                              feedback="Confirmed",has_image=True,outcome="Accepted")])
         if path == "/rest/v1/bug_reports":
             if "verified_at" not in query:
                 return send([dict(id="example",title="Original login issue",challenge_id="login",
@@ -277,6 +277,66 @@ with sync_playwright() as pw:
     expect(history).to_contain_text("No submissions for this filter.")
     history.get_by_label("Submission outcome").select_option("All")
     history.locator("summary").click()
+    # Mock only image operations. Leave all other SDK requests on the normal fixture.
+    p.evaluate("""() => {
+      const send = window.fetch.bind(window)
+      const state = window.images = {reads:[], writes:[], aborted:[]}
+      const reply = data => new Response(JSON.stringify(data),{headers:{'Content-Type':'application/json'}})
+      window.fetch = (input, options) => {
+        const url = new URL(input.url || input,location.href)
+        const signal = options?.signal || input.signal
+        if (url.pathname === '/rest/v1/qa_images') {
+          const n = state.reads.push(url.searchParams.get('ticket'))
+          if (n === 1 || n === 4) {
+            signal?.addEventListener('abort',()=>state.aborted.push(n))
+            return new Promise(resolve=>{state.release=()=>resolve(reply({jpeg:'broken'}))})
+          }
+          const jpeg = document.createElement('canvas').toDataURL('image/jpeg').split(',')[1]
+          return Promise.resolve(reply({jpeg:n===2?'broken':jpeg}))
+        }
+        if (url.pathname === '/rest/v1/rpc/qa_remove_image') {
+          state.writes.push(JSON.parse(options.body))
+          if (state.writes.length === 1) return new Promise(()=>{})
+          return Promise.resolve(reply(true))
+        }
+        return send(input,options)
+      }
+    }""")
+    def evidence(label):
+        return history.get_by_role("button",name=label,exact=True)
+    evidence("View screenshot").click()
+    expect(evidence("Delete screenshot")).to_be_disabled()
+    expect(evidence("Retry screenshot")).to_be_enabled(timeout=18000)
+    assert p.evaluate("images.aborted") == [1]
+    evidence("Retry screenshot").click()
+    p.wait_for_function("images.reads.length === 2")
+    expect(evidence("Retry screenshot")).to_be_enabled()
+    evidence("Retry screenshot").click()
+    p.wait_for_function("document.querySelector('.log48 img')?.naturalWidth > 0")
+    p.evaluate("async () => { images.release(); await new Promise(r=>setTimeout(r,0)) }")
+    expect(history.get_by_role("img")).to_be_visible()
+    p.once("dialog",lambda dialog:dialog.dismiss())
+    evidence("Delete screenshot").click()
+    assert p.evaluate("images.writes") == []
+    p.once("dialog",lambda dialog:dialog.accept())
+    evidence("Delete screenshot").click()
+    expect(history.get_by_role("alert")).to_contain_text("confirm",timeout=18000)
+    assert p.evaluate("images.writes") == [{"p_ticket":912}]
+    evidence("Refresh history").click()
+    history.locator("summary").click()
+    evidence("View screenshot").click()
+    p.wait_for_function("images.reads.length === 4")
+    history.get_by_label("Submission outcome").select_option("Rejected")
+    p.wait_for_function("images.aborted.includes(4)")
+    history.get_by_label("Submission outcome").select_option("All")
+    history.locator("summary").click()
+    assert p.evaluate("images.writes") == [{"p_ticket":912}]
+    p.once("dialog",lambda dialog:dialog.accept())
+    evidence("Delete screenshot").click()
+    expect(history.get_by_text("Screenshot removed.")).to_be_visible()
+    assert p.evaluate("images.writes") == [{"p_ticket":912}]*2
+    assert p.evaluate("images.reads") == ["eq.912"]*4
+    print("PASS screenshot timeout, invalid image, retry, cancellation and confirmed removal")
     history.get_by_role("link", name="View original report").click()
     expect(p.get_by_role("dialog")).to_contain_text("Original login issue")
     p.get_by_role("button",name="Close report").click()
