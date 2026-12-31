@@ -42,7 +42,8 @@ def exercise(browser, backup):
                 if path == "/rest/v1/profiles":
                     return reply(dict(display_name="Fixture",bio="",github="",linkedin="",avatar=""))
                 if path == "/rest/v1/user_progress":
-                    return reply([{"xp":950}])
+                    return route.fulfill(json=[], headers={"Access-Control-Allow-Origin":origin,
+                        "Access-Control-Expose-Headers":"Content-Range", "Content-Range":"*/0"})
             if req.method == "POST" and path == "/rest/v1/rpc/qa_registered":
                 return reply(True)
             if path.startswith("/auth/v1/factors"):

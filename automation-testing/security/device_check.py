@@ -3,7 +3,7 @@ import base64
 import json
 import os
 import time
-from urllib.parse import urlsplit
+from urllib.parse import parse_qs, urlsplit
 from playwright.sync_api import sync_playwright, expect
 
 origin = "http://127.0.0.1:5185"
@@ -14,6 +14,30 @@ user = dict(id="00000000-0000-4000-8000-000000000001", email="fixture@example.in
             app_metadata={"provider":"email","providers":["email"]}, user_metadata={}, factors=factors)
 events, errors, lookups = [], [], []
 mode = "normal"
+
+# One aggregate per challenge, in ascending challenge_id order.
+progress = [dict(challenge_id=key, xp=xp) for key, xp in (
+    ("calculator",100), ("cart",250), ("exam",400), ("login",100), ("registration",100))]
+progress_case = "normal"
+progress_reads = []
+
+def profile_progress(route):
+    req = route.request
+    query = parse_qs(urlsplit(req.url).query)
+    assert query["user_id"] == ["eq."+user["id"]]
+    start = int(query.get("offset", ["0"])[0])
+    progress_reads.append((start, query.get("order"), "count=exact" in req.headers.get("prefer","")))
+    rows = [] if progress_case == "empty" else progress
+    cap = len(progress) if progress_case == "normal" else 2
+    limit = min(cap, int(query.get("limit", [str(cap)])[0]))
+    part = rows[start:start+limit]
+    if progress_case == "missing" and start == 2:
+        part = []
+    total = str(len(rows)) if "count=exact" in req.headers.get("prefer","") else "*"
+    bounds = f"{start}-{start+len(part)-1}" if part else "*"
+    return route.fulfill(json=part, status=206 if part and len(part)<len(rows) else 200,
+        headers={"Access-Control-Allow-Origin":origin, "Access-Control-Expose-Headers":"Content-Range",
+                 "Content-Range":bounds+"/"+total})
 
 def session():
     def encode(obj):
@@ -47,7 +71,7 @@ def route_request(route):
             if path == "/rest/v1/profiles":
                 return reply(dict(display_name="Fixture",bio="",github="",linkedin="",avatar=""))
             if path == "/rest/v1/user_progress":
-                return reply([{"xp":950}])
+                return profile_progress(route)
         if req.method == "POST":
             if path == "/rest/v1/rpc/qa_registered":
                 return reply(True)
@@ -121,6 +145,34 @@ with sync_playwright() as pw:
     assert page.evaluate("[profileProbe.profiles,profileProbe.user_progress]") == [3,3]
     assert not errors, errors
     print("PASS",engine,"profile deadline, sibling cancellation, retry and late response isolation")
+    progress_case = "capped"
+    progress_reads.clear()
+    page.goto(origin+"/profile")
+    earned = page.locator(".qs-summary p").filter(has_text="XP earned")
+    expect(earned).to_have_text("950 XP earned")
+    expect(page.locator(".qs-level")).to_have_text("Level 5 · Arena Master")
+    expect(page.get_by_role("progressbar",name="Level progress")).to_have_attribute("value","100")
+    expected = [(start, ["challenge_id.asc"], start == 0) for start in (0,2,4)]
+    assert progress_reads == expected, progress_reads
+    progress_case = "missing"
+    progress_reads.clear()
+    page.reload()
+    expect(alert).to_contain_text("load your profile")
+    expect(earned).to_have_count(0)
+    assert progress_reads == expected[:2], progress_reads
+    progress_case = "capped"
+    progress_reads.clear()
+    click("Retry")
+    expect(earned).to_have_text("950 XP earned")
+    assert progress_reads == expected, progress_reads
+    progress_case = "empty"
+    page.reload()
+    expect(earned).to_have_text("0 XP earned")
+    expect(page.locator(".qs-level")).to_have_text("Level 1 · QA Explorer")
+    expect(page.get_by_role("progressbar",name="Level progress")).to_have_attribute("value","0")
+    assert not errors, errors
+    progress_case = "normal"
+    print("PASS",engine,"profile 950 XP under a two-row cap, level, partial failure, retry and zero XP")
     panel = page.locator(".qs-device-help")
     field = panel.locator("input")
     for width, target, other in [(1280,"Primary","Backup"),(320,"Backup","Primary")]:

@@ -5,6 +5,7 @@ import { useContext, useEffect, useRef, useState, type SyntheticEvent } from "re
 import { Link, Navigate, useBlocker } from "react-router-dom"
 import { Award, Camera, LogOut, Pencil, UserRound, Shield, SlidersHorizontal } from "lucide-react"
 import { DeviceFeedback, useAccount } from "../features/useAccount"
+import { readPages } from "../features/readPages"
 import { readWithDeadline } from "../features/readWithDeadline"
 import { supabase } from "../lib/supabase"
 import { cleanLink, thumbnail, levelFor } from "../features/profileTools"
@@ -25,12 +26,15 @@ async function required<T>(query:PromiseLike<{data:T|null;error:unknown}>):Promi
 }
 
 async function load(id:string, signal:AbortSignal):Promise<Summary> {
-  if (!supabase) throw new Error()
+  const client = supabase
+  if (!client) throw new Error()
   const [info,progress] = await Promise.all([
-    required<Info>(supabase.from("profiles").select(columns).eq("user_id",id)
+    required<Info>(client.from("profiles").select(columns).eq("user_id",id)
       .abortSignal(signal).single()),
-    required<{xp:number}[]>(supabase.from("user_progress").select("xp").eq("user_id",id)
-      .abortSignal(signal))
+    // user_progress groups by account and challenge, so challenge_id is unique here.
+    readPages<{challenge_id:string;xp:number}>(signal, (from, to, options) =>
+      client.from("user_progress").select("challenge_id,xp", options).eq("user_id",id)
+        .order("challenge_id").range(from,to).abortSignal(signal), row => row.challenge_id)
   ])
   return {info, xp:progress.reduce((sum,r)=>sum+Number(r.xp),0)}
 }
