@@ -189,6 +189,62 @@ with sync_playwright() as pw:
     expect(p.locator("#daily-practice")).to_contain_text("Which check confirms a fix?")
     assert sorted(dashboard_reads) == expected_reads, dashboard_reads
     print("PASS single profile read and trimmed report columns on load and refresh")
+    # Hold the real SDK's fetch at the browser boundary. This keeps focus and
+    # refresh races deterministic without sending any live answers.
+    p.evaluate("""() => {
+      const original = window.fetch.bind(window)
+      window.dailyCalls = []
+      window.fetch = (url, init) => {
+        if (!String(url).endsWith('/rest/v1/rpc/qa_daily')) return original(url, init)
+        return new Promise((resolve, reject) => {
+          const call = {args: JSON.parse(init.body), aborted: false, release: () => {
+            resolve(new Response(JSON.stringify({
+              day:'2026-12-30', topic:'Testing', prompt:'Which check confirms a fix?',
+              choices:['Retesting','Load testing'], done:call.args.p_choice===1,
+              last:call.args.p_choice, tries:0, explanation:'Retest the fix.',
+              streak:1, best:1, recent:1, active:true
+            }), {headers:{'Content-Type':'application/json'}}))
+          }}
+          window.dailyCalls.push(call)
+          init.signal?.addEventListener('abort', () => {
+            call.aborted = true
+            reject(new DOMException('Cancelled','AbortError'))
+          })
+        })
+      }
+      window.focusBurst = () => {
+        for (let i=0; i<5; i++) window.dispatchEvent(new Event('focus'))
+      }
+      window.focusBurst()
+    }""")
+    practice = p.locator("#daily-practice")
+    expect(practice).to_have_attribute("aria-busy","true")
+    p.wait_for_function("dailyCalls.length > 0")
+    p.evaluate("dailyCalls.at(-1).release()")
+    expect(practice).to_have_attribute("aria-busy","false")
+    assert p.evaluate("dailyCalls.length") == 1, p.evaluate("dailyCalls.length")
+    print("PASS five focus events shared one daily read")
+    practice.locator("input").first.check()
+    practice.get_by_role("button",name="Check answer").click()
+    p.wait_for_function("dailyCalls.some(c=>c.args.p_choice===1)")
+    p.evaluate("focusBurst()")
+    p.get_by_role("button",name="Refresh dashboard").click()
+    expect(practice).to_be_visible()
+    p.evaluate("dailyCalls[1].release()")
+    expect(practice).to_contain_text("Practice complete")
+    assert p.evaluate("dailyCalls.map(c=>c.args.p_choice)") == [None, 1]
+    print("PASS refresh preserves a pending answer without resubmission")
+    p.evaluate("focusBurst()")
+    p.wait_for_function("dailyCalls.length >= 3")
+    expect(practice.get_by_role("alert")).to_contain_text("Daily practice is unavailable", timeout=18000)
+    assert p.evaluate("dailyCalls[2].aborted")
+    practice.get_by_role("button",name="Reload practice").click()
+    p.wait_for_function("dailyCalls.length >= 4")
+    p.evaluate("dailyCalls[3].release()")
+    expect(practice).to_have_attribute("aria-busy","false")
+    expect(practice.get_by_role("alert")).to_have_count(0)
+    assert p.evaluate("dailyCalls.map(c=>c.args.p_choice)") == [None,1,None,None]
+    print("PASS stalled read cancelled and manual reload recovered")
     print("PASS registered dashboard and session recheck")
     assert calls.count(registration) == 1
     print("PASS email request, enrollment, invalid code, required birthday")
