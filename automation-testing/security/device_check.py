@@ -79,6 +79,48 @@ with sync_playwright() as pw:
     page.set_default_timeout(6000)
     def click(label):
         page.get_by_role("button",name=label, exact=True).click()
+    # One document only. Stall both reads, then fail XP while profile is pending.
+    page.add_init_script("""(() => {
+      if (location.pathname !== '/profile' || sessionStorage.profileProbe) return
+      sessionStorage.profileProbe = 'done'
+      const send = window.fetch.bind(window)
+      const state = window.profileProbe = {profiles:0,user_progress:0,aborts:[],late:[]}
+      window.fetch = (input, options) => {
+        const path = new URL(input.url || input, location.href).pathname
+        const table = path.split('/').pop()
+        if (path !== '/rest/v1/profiles' && path !== '/rest/v1/user_progress') return send(input, options)
+        const attempt = ++state[table]
+        if (attempt > 2) return send(input, options)
+        if (attempt === 2 && table === 'user_progress') {
+          return Promise.resolve(new Response(JSON.stringify({message:'Fixture unavailable'}),
+            {status:403,headers:{'Content-Type':'application/json'}}))
+        }
+        const signal = options?.signal || input.signal
+        signal?.addEventListener('abort', () => state.aborts.push(table+attempt))
+        return new Promise(resolve => state.late.push(() => {
+          const body = table === 'profiles' ? {display_name:'Stale',avatar:'',bio:'',github:'',linkedin:''} : [{xp:1}]
+          resolve(new Response(JSON.stringify(body),{headers:{'Content-Type':'application/json'}}))
+        }))
+      }
+    })()""")
+    page.goto(origin+"/profile")
+    page.wait_for_function("window.profileProbe?.late.length === 2", timeout=12000)
+    alert = page.get_by_role("alert")
+    expect(alert).to_contain_text("load your profile",timeout=18000)
+    expect(page.get_by_role("button",name="Log out",exact=True)).to_be_enabled()
+    assert sorted(page.evaluate("profileProbe.aborts")) == ["profiles1","user_progress1"]
+    click("Retry")
+    page.wait_for_function("profileProbe.aborts.includes('profiles2')",timeout=5000)
+    expect(alert).to_contain_text("load your profile")
+    click("Retry")
+    expect(page.get_by_role("heading",name="Fixture",exact=True)).to_be_visible()
+    expect(page.get_by_text("950 XP earned",exact=True)).to_be_visible()
+    page.evaluate("async () => { profileProbe.late.forEach(fn=>fn()); await new Promise(r=>setTimeout(r, 0)) }")
+    expect(page.get_by_role("heading",name="Fixture",exact=True)).to_be_visible()
+    expect(page.get_by_text("950 XP earned",exact=True)).to_be_visible()
+    assert page.evaluate("[profileProbe.profiles,profileProbe.user_progress]") == [3,3]
+    assert not errors, errors
+    print("PASS",engine,"profile deadline, sibling cancellation, retry and late response isolation")
     panel = page.locator(".qs-device-help")
     field = panel.locator("input")
     for width, target, other in [(1280,"Primary","Backup"),(320,"Backup","Primary")]:

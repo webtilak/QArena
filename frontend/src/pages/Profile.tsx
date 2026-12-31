@@ -5,6 +5,7 @@ import { useContext, useEffect, useRef, useState, type SyntheticEvent } from "re
 import { Link, Navigate, useBlocker } from "react-router-dom"
 import { Award, Camera, LogOut, Pencil, UserRound, Shield, SlidersHorizontal } from "lucide-react"
 import { DeviceFeedback, useAccount } from "../features/useAccount"
+import { readWithDeadline } from "../features/readWithDeadline"
 import { supabase } from "../lib/supabase"
 import { cleanLink, thumbnail, levelFor } from "../features/profileTools"
 
@@ -15,14 +16,23 @@ const panel = "qs-card"
 const field = "mt-2 block w-full rounded-xl border border-white/15 bg-black/30 p-3 text-white focus:outline-violet-400"
 const button = "rounded-xl border border-white/15 px-4 py-2 text-sm hover:border-violet-400 disabled:opacity-50"
 
-async function load(id:string):Promise<Summary> {
+// Supabase returns query errors as values. Reject each read independently
+// so a failed response cancels its sibling even if that request is stalled.
+async function required<T>(query:PromiseLike<{data:T|null;error:unknown}>):Promise<T> {
+  const {data,error} = await query
+  if (error || data == null) throw new Error("Profile data unavailable")
+  return data
+}
+
+async function load(id:string, signal:AbortSignal):Promise<Summary> {
   if (!supabase) throw new Error()
-  const [p,progress] = await Promise.all([
-    supabase.from("profiles").select(columns).eq("user_id",id).single(),
-    supabase.from("user_progress").select("xp").eq("user_id",id)
+  const [info,progress] = await Promise.all([
+    required<Info>(supabase.from("profiles").select(columns).eq("user_id",id)
+      .abortSignal(signal).single()),
+    required<{xp:number}[]>(supabase.from("user_progress").select("xp").eq("user_id",id)
+      .abortSignal(signal))
   ])
-  if (!p.data || !progress.data) throw new Error()
-  return { info:p.data as Info, xp:progress.data.reduce((sum,r)=>sum+Number(r.xp),0) }
+  return {info, xp:progress.reduce((sum,r)=>sum+Number(r.xp),0)}
 }
 
 function AccountLogout({disabled = false, canLeave}: {disabled?:boolean; canLeave?:()=>boolean}) {
@@ -60,11 +70,9 @@ function Page({id,email}:{id:string;email:string}) {
   const [data,setData] = useState<Summary|null>(null)
   const [failed,setFailed] = useState(false)
   const [retry,setRetry] = useState(0)
-  useEffect(()=>{
-    let live=true
-    load(id).then(s=>{if(live) setData(s)}).catch(()=>{if(live) setFailed(true)})
-    return ()=>{live=false}
-  },[id,retry])
+  useEffect(()=>readWithDeadline(
+    signal=>load(id,signal),setData,()=>setFailed(true)
+  ),[id,retry])
   if (failed) return <main className="mx-auto max-w-5xl space-y-5 px-5 py-10 text-white">
     <p role="alert">We couldn’t load your profile. Please try again.</p>
     <Link className="mr-4 text-violet-300" to="/dashboard">Dashboard</Link>
