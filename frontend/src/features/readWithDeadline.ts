@@ -1,5 +1,5 @@
-// Each report view owns one read. Cleanup also covers transports that ignore abort.
-export function reportRead<T>(
+// Each view owns one read. Cleanup also covers transports that ignore abort.
+export function readWithDeadline<T>(
   load: (signal: AbortSignal) => Promise<T>,
   success: (value: T) => void,
   failure: () => void

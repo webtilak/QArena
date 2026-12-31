@@ -1,5 +1,5 @@
 import assert from "node:assert/strict"
-import {reportRead} from "./src/features/reportRead.ts"
+import {readWithDeadline} from "./src/features/readWithDeadline.ts"
 
 // Exercise timeout and late arrivals without a real 12-second delay.
 const timers = new Map()
@@ -17,7 +17,7 @@ const events = []
 function start() {
   const pending = Promise.withResolvers()
   let signal
-  const cancel = reportRead(s => {
+  const cancel = readWithDeadline(s => {
     signal = s
     return pending.promise
   }, data => events.push(data), () => events.push("failed"))

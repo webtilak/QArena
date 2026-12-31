@@ -1,4 +1,4 @@
-import { reportRead } from "../features/reportRead"
+import { readWithDeadline } from "../features/readWithDeadline"
 import SubmissionLog from "../features/SubmissionLog"
 import { useEffect, useRef, useState } from "react"
 import { Link, useSearchParams } from "react-router-dom"
@@ -70,7 +70,7 @@ function ReportViews({owner}:{owner:string}){
   }
   useEffect(()=>{
     if(history || rows || error)return
-    return reportRead(signal=>read(owner,signal),setRows,()=>setError(true))
+    return readWithDeadline(signal=>read(owner,signal),setRows,()=>setError(true))
   },[owner,history,rows,error])
   function update(patch:Partial<typeof blank>){set({...f,...patch});setPage(1)}
   const matches=history || !rows ? [] : filterRows(rows,f)

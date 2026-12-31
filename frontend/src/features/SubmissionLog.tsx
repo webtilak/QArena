@@ -1,4 +1,4 @@
-import { reportRead } from "./reportRead"
+import { readWithDeadline } from "./readWithDeadline"
 import { useEffect, useState } from "react"
 import { Link } from "react-router-dom"
 import { supabase } from "../lib/supabase"
@@ -69,7 +69,7 @@ function HistoryPage({owner, filter, page, go, onRetry}: HistoryProps) {
       if(error || !data)throw Error()
       return data as Attempt[]
     }
-    return reportRead(read,show,()=>fail(true))
+    return readWithDeadline(read,show,()=>fail(true))
   },[owner,page,filter])
   return <>
     {failed?<button onClick={onRetry}>History unavailable · Retry</button>:!rows?<p>Reading history…</p>:

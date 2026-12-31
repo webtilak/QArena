@@ -53,7 +53,13 @@ def mock(route):
         assert req.post_data_json == {"p_birth_date":"2000-02-29"}
         registered = True
         return send({})
+    if registered and path == "/rest/v1/rpc/qa_sync_badges":
+        return send(True)
     if registered and req.method == "GET":
+        if path == "/rest/v1/achievements":
+            return send([dict(id="first",title="First verified report")])
+        if path in ("/rest/v1/user_streaks","/rest/v1/user_achievements"):
+            return send([])
         if path in ("/rest/v1/profiles", "/rest/v1/bug_reports"):
             query = parse_qs(urlparse(req.url).query)
             assert query["user_id"] == ["eq."+user["id"]]
@@ -276,6 +282,37 @@ with sync_playwright() as pw:
     p.get_by_role("button",name="Close report").click()
     expect(p.get_by_role("button",name="Export CSV (1)")).to_be_enabled()
     print("PASS history isolation, filters, original report link and export control")
+    # Hold the first progress read, even after abort. Retry must still work.
+    p.add_init_script("""(() => {
+      if (location.pathname !== '/challenges') return
+      const send = window.fetch.bind(window)
+      window.fetch = (input, options) => {
+        if (String(input.url || input).includes('/rest/v1/xp_transactions?') && !window.heldProgress) {
+          window.heldProgress = true
+          const signal = options?.signal || input.signal
+          signal?.addEventListener('abort', () => { window.progressAborted = true })
+          return new Promise(() => {})
+        }
+        return send(input, options)
+      }
+    })()""")
+    p.goto(origin+"/challenges")
+    p.wait_for_function("window.heldProgress === true", timeout=10000)
+    expect(p.get_by_role("alert")).to_contain_text("Your progress",timeout=18000)
+    assert p.evaluate("window.progressAborted === true")
+    p.get_by_role("button",name="Retry",exact=True).click()
+    login_card = p.locator("article[data-lab=login]")
+    expect(login_card).to_contain_text("20/100 XP")
+    before = calls.count(("GET","/rest/v1/xp_transactions"))
+    p.get_by_role("searchbox",name="Search challenges").fill("login")
+    expect(p.locator("article[data-lab]")).to_have_count(1)
+    expect(login_card).to_have_attribute("data-status","In progress")
+    assert calls.count(("GET","/rest/v1/xp_transactions")) == before
+    print("PASS challenge timeout, retry and filtered progress")
+    p.goto(origin+"/milestones")
+    expect(p.get_by_test_id("milestone-xp")).to_have_text("20 XP earned")
+    expect(p.get_by_role("progressbar",name="First verified report")).to_have_attribute("value","1")
+    print("PASS milestone XP and badge progress")
     assert calls.count(registration) == 1
     print("PASS email request, enrollment, invalid code, required birthday")
     user["factors"].append(dict(id="backup",status="verified",factor_type="totp",friendly_name="Backup"))

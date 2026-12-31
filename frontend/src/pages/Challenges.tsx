@@ -5,8 +5,8 @@ import { labModels } from "../components/common/labModels"
 import award from "../assets/arena/award.webp"
 import { useAccount } from "../features/useAccount"
 import { supabase } from "../lib/supabase"
-import type { Entry } from "../features/analyticsData"
-import { challengeList, categories, statuses, emptyFilters } from "../features/challengeList"
+import { readWithDeadline } from "../features/readWithDeadline"
+import { challengeList, filterCards, categories, statuses, emptyFilters } from "../features/challengeList"
 import "./challenges.css"
 
 const difficulties=["All","Easy","Medium","Hard"]
@@ -17,24 +17,23 @@ export default function Challenges(){
 }
 
 function Library({owner}:{owner:string}){
-  const [entries,setEntries]=useState<Entry[]|null>(null)
+  const [library,setLibrary]=useState(()=>challengeList(null))
   const [failed,setFailed]=useState(false)
   const [attempt,retry]=useState(0)
   const [filters,setFilters]=useState(emptyFilters)
   useEffect(()=>{
-    let active=true
-    async function read(){
+    async function read(signal:AbortSignal){
       if(!supabase)throw new Error("Missing client")
       const result=await supabase.from("xp_transactions")
-        .select("report_id,challenge_id,verified_at,xp").eq("user_id",owner)
+        .select("challenge_id,verified_at,xp").eq("user_id",owner).abortSignal(signal)
       if(result.error||!result.data)throw new Error("Could not read progress")
-      if(active)setEntries(result.data)
+      return challengeList(result.data)
     }
-    read().catch(()=>{if(active)setFailed(true)})
-    return ()=>{active=false}
+    return readWithDeadline(read,setLibrary,()=>setFailed(true))
   },[owner,attempt])
   function update(patch:Partial<typeof emptyFilters>){setFilters(current=>({...current,...patch}))}
-  const {visible,next,stats}=challengeList(entries,filters)
+  const {cards,next,stats}=library
+  const visible=filterCards(cards,filters)
   const filtered=Boolean(filters.search.trim()||filters.category||filters.status||filters.difficulty!=="All")
   return <main className="qc">
     <div className="qc-heading">
