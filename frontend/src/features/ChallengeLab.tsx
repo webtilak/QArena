@@ -1,3 +1,5 @@
+import { readPages } from "./readPages"
+import { readWithDeadline } from "./readWithDeadline"
 import { limits, validateReport, type TextField } from "./reportValidation"
 import {browserName, devices, modules, impact, screenshot, type Receipt} from "./submission"
 import "./submission.css"
@@ -8,7 +10,7 @@ import Loading from "@/components/common/Loading"
 import { useAccount } from "./useAccount"
 import { supabase } from "../lib/supabase"
 import { evidence } from "./evidence"
-import { useEffect, useRef, useState, type SyntheticEvent } from "react"
+import { useCallback, useEffect, useRef, useState, type SyntheticEvent } from "react"
 import { Link } from "react-router-dom"
 
 import type { ReactNode } from "react"
@@ -39,19 +41,20 @@ export default function ChallengeLab(props: Props) {
   return <Workspace key={owner + props.lab.storage} {...props} owner={owner}/>
 }
 
-async function readReports(owner: string, labId: string): Promise<Report[]> {
-  if (!supabase) throw new Error("No connection")
-  const { data, error } = await supabase.from("bug_reports")
-    .select("rule,actual,title,steps,severity,priority").eq("user_id", owner)
-    .eq("challenge_id",labId).not("verified_at","is",null).order("created_at")
-  if (error) throw error
-  return data as Report[]
+async function readReports(owner: string, labId: string, signal: AbortSignal) {
+  const client = supabase
+  if (!client) throw new Error("No connection")
+  // Each verified rule is unique for this account and challenge.
+  return readPages<Report>(signal, (from, to, options) => client.from("bug_reports")
+    .select("rule,actual,title,steps,severity,priority", options)
+    .eq("user_id", owner).eq("challenge_id", labId).not("verified_at","is",null)
+    .order("created_at").order("id").range(from,to).abortSignal(signal), row => row.rule)
 }
 
 function Workspace({owner, difficulty = "Easy", points = 20, bonus = 0, resetCart, lab, title, category, button, requirements, children}: Props & { owner: string }) {
   const { rules, storage: key } = lab
   const total = lab.defects.length
-  const score = (n: number) => n * points + (n === total ? bonus : 0)
+  const score = useCallback((n: number) => n * points + (n === total ? bonus : 0), [points, total, bonus])
   const labId = key.split(".")[1] ?? ""
   const storage=draftKey(owner,labId)
   const [draft,setDraft]=useState(()=>readDraft(storage))
@@ -104,19 +107,39 @@ function Workspace({owner, difficulty = "Easy", points = 20, bonus = 0, resetCar
   const [failed, setFailed] = useState(false)
   const [saving, setSaving] = useState(false)
   const [facts, setFacts] = useState<Record<string,unknown>>({})
-  useEffect(() => {
-    let live = true
-    readReports(owner,labId).then(rows => {
-      if (live) setReports(rows)
-    }).catch(() => {
-      if (live) setFailed(true)
-    }).finally(() => {
-      if (live) setLoading(false)
-    })
-    return () => { live = false }
-  },[owner,labId])
   const [run, setRun] = useState<Run | null>(null)
   const [feedback, setFeedback] = useState("")
+  const [request, refresh] = useState<{rule?:string; added?:boolean}>({})
+
+  // Only reads are retried. A confirmed ticket must never cause a second submission.
+  useEffect(() => {
+    async function load(signal: AbortSignal) {
+      const rows = await readReports(owner, labId, signal)
+      if (request.rule && !rows.some(row => row.rule === request.rule))
+        throw new Error("Confirmed report missing")
+      return rows
+    }
+    return readWithDeadline(load, rows => {
+      setReports(rows)
+      setLoading(false)
+      if (!request.rule) return
+      setFeedback(request.added ? "Saved to your account · " + score(rows.length) + " XP in this challenge." : "Already reported. No extra XP.")
+      if (request.added && rows.length === total) {
+        drawer.current?.close()
+        window.requestAnimationFrame(()=>document.getElementById("qw-complete")?.focus())
+      }
+    }, () => {
+      setLoading(false)
+      setFailed(true)
+      drawer.current?.close()
+    })
+  }, [owner, labId, request, score, total])
+
+  function retryReports() {
+    setFailed(false)
+    setLoading(true)
+    refresh(previous => ({...previous}))
+  }
 
   const [snapshot,setSnapshot]=useState("")
   const sending=useRef(false)
@@ -229,17 +252,9 @@ function Workspace({owner, difficulty = "Easy", points = 20, bonus = 0, resetCar
       const added=saved.outcome==="Accepted"
       if(added)updateDraft(emptyDraft)
       setFeedback(saved.feedback)
-      const rows = await readReports(owner,labId)
-      setReports(rows)
-      if (!rows.some(row => row.rule === run.rule)) {
-        setFeedback("No confirmed report returned. Check your session or an existing pending report.")
-        return
-      }
-      setFeedback(added ? "Saved to your account · " + score(rows.length) + " XP in this challenge." : "Already reported. No extra XP.")
-      if(added && rows.length===total){
-        drawer.current?.close()
-        window.requestAnimationFrame(()=>document.getElementById("qw-complete")?.focus())
-      }
+      setReports([])
+      setLoading(true)
+      refresh({rule:run.rule, added})
     } catch {
       setFeedback(confirmed?"Ticket saved. Refresh to update challenge progress.":
         "Save unconfirmed. Check submission history before retrying.")
@@ -347,8 +362,11 @@ function Workspace({owner, difficulty = "Easy", points = 20, bonus = 0, resetCar
         <Link className="text-violet-300" to="/challenges">← Back to Challenges</Link>
         {reports.length>0&&<button className="qw-link" onClick={()=>{history.current?.scrollIntoView();history.current?.focus({preventScroll:true})}}>Confirmed reports ({reports.length}) ↓</button>}
       </div>
-      {loading && <p role="status"><Loading label="Loading saved reports…" block /></p>}
-      {failed && <p role="alert">Unable to load reports. Check your connection and refresh.</p>}
+      {loading && <p role="status"><Loading label="Loading saved reports…" block={!request.rule} /></p>}
+      {failed && <div role="alert" className="qw-row">
+        <p>{request.rule ? "Ticket saved. Couldn’t refresh challenge progress." : "Unable to load confirmed reports."}</p>
+        <button type="button" className={action} onClick={retryReports}>Retry reports</button>
+      </div>}
       <header className="qw-header">
         <div>
           <p className="qw-label">{difficulty} · {category}</p>
@@ -390,7 +408,7 @@ function Workspace({owner, difficulty = "Easy", points = 20, bonus = 0, resetCar
           </ul>
           <p className="mt-4 text-sm text-zinc-400">Change one input at a time to isolate each defect.</p>
         </details>
-        <fieldset disabled={saving} className="min-w-0">
+        <fieldset disabled={saving || (loading && !!request.rule)} className="min-w-0">
         <form ref={practiceForm} tabIndex={-1} className={panel + " space-y-4"} onSubmit={test} onChange={clearRun} onReset={() => { clearRun(); resetCart?.() }}
           onClickCapture={event => {
             if (resetCart && event.target instanceof Element && event.target.closest('button[type="button"]')) clearRun()
