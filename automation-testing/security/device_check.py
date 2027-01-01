@@ -173,6 +173,127 @@ with sync_playwright() as pw:
     assert not errors, errors
     progress_case = "normal"
     print("PASS",engine,"profile 950 XP under a two-row cap, level, partial failure, retry and zero XP")
+    # Hold responses past the editor deadline, even when the signal is aborted.
+    page.goto(origin+"/profile")
+    click("Edit profile")
+    name = page.locator('input[name="display_name"]')
+    name.fill("My local draft")
+    note = page.locator(".qs-edit [role=status]").last
+    preview = page.get_by_role("img", name="Profile preview")
+    discard = page.get_by_role("button", name="Discard edits")
+    logout = page.get_by_role("button", name="Log out", exact=True)
+    check = page.get_by_role("button", name="Check saved profile", exact=True)
+    page.evaluate("""() => {
+      const send = window.fetch.bind(window)
+      window.edits = []
+      window.fetch = (input, options) => {
+        const url = new URL(input.url || input, location.href)
+        if (url.pathname !== '/rest/v1/profiles') return send(input, options)
+        return new Promise(resolve => {
+          const signal = options?.signal || input.signal
+          edits.push({
+            method:options?.method || 'GET', owner:url.searchParams.get('user_id'),
+            body:options?.body ? JSON.parse(options.body) : null,
+            get aborted(){ return signal?.aborted === true },
+            reply(data,status=200){resolve(new Response(JSON.stringify(data),{
+              status, headers:{'Content-Type':'application/json'}
+            }))}
+          })
+        })
+      }
+      const decode = window.createImageBitmap.bind(window)
+      let count = 0
+      window.createImageBitmap = async file => {
+        const image = await decode(file)
+        if (++count !== 2) return image
+        window.latePhoto = image
+        return new Promise(resolve => { window.releasePhoto = () => resolve(image) })
+      }
+    }""")
+    def choose_photo(color):
+        data = page.evaluate("""color => {
+          const canvas = document.createElement('canvas')
+          const ctx = canvas.getContext('2d')
+          ctx.fillStyle=color
+          ctx.fillRect(0,0,canvas.width,canvas.height)
+          return canvas.toDataURL().split(',')[1]
+        }""",color)
+        page.locator('input[type=file]').set_input_files(
+            dict(name="avatar.png", mimeType="image/png", buffer=base64.b64decode(data)))
+    choose_photo("blue")
+    expect(note).to_contain_text("Preview ready")
+    original = preview.get_attribute("src")
+    choose_photo("red")
+    page.wait_for_function("typeof window.releasePhoto === 'function'")
+    expect(discard).to_be_disabled()
+    expect(note).to_contain_text("took too long",timeout=18000)
+    expect(discard).to_be_enabled()
+    expect(logout).to_be_enabled()
+    expect(name).to_have_value("My local draft")
+    assert preview.get_attribute("src") == original
+    choose_photo("green")
+    expect(note).to_contain_text("Preview ready")
+    replacement = preview.get_attribute("src")
+    assert replacement and replacement != original
+    page.evaluate("releasePhoto()")
+    page.wait_for_function("latePhoto.width === 0")
+    assert preview.get_attribute("src") == replacement
+    assert page.evaluate("edits.length") == 0
+    print("PASS",engine,"profile photo timeout keeps draft and newer preview, late bitmap closed")
+
+    page.locator(".qs-edit").evaluate("form => { form.requestSubmit(); form.requestSubmit() }")
+    page.wait_for_function("edits.length >= 1")
+    expect(logout).to_be_disabled()
+    expect(check).to_be_enabled(timeout=18000)
+    expect(discard).to_be_enabled()
+    expect(logout).to_be_enabled()
+    expect(name).to_have_value("My local draft")
+    assert page.evaluate("edits.length===1 && edits[0].aborted && edits[0].method==='PATCH'")
+    assert page.evaluate("edits[0].body.avatar") == replacement
+    assert page.evaluate("edits[0].body.display_name") == "My local draft"
+    check.click()
+    page.wait_for_function("edits.length >= 2")
+    page.evaluate("edits[0].reply(edits[0].body)")
+    expect(name).to_be_disabled()
+    page.evaluate("edits[1].reply(edits[0].body)")
+    expect(page.get_by_text("Profile saved.",exact=True)).to_be_visible()
+    expect(name).to_have_count(0)
+    assert page.evaluate("edits.map(e=>e.method)") == ["PATCH","GET"]
+    print("PASS",engine,"unconfirmed profile save unlocks and reconciles without a second write")
+
+    page.set_viewport_size({"width":320,"height":667})
+    click("Edit profile")
+    name.fill("Pending edit")
+    click("Save changes")
+    page.wait_for_function("edits.length >= 3")
+    page.evaluate("edits[2].reply({display_name:'Pending edit'})")
+    expect(check).to_be_enabled()
+    name.fill("Newer draft")
+    check.click()
+    page.wait_for_function("edits.length >= 4")
+    # The installed client retries GET on 503. Resolve that read too and
+    # confirm neither automatic nor explicit checks replay a PATCH.
+    page.evaluate("edits[3].reply({message:'Unavailable'},503)")
+    page.wait_for_function("edits.length >= 5")
+    assert page.evaluate("edits[4].method") == "GET"
+    page.evaluate("edits[4].reply({message:'Denied'},403)")
+    expect(note).to_contain_text("Couldn’t check")
+    expect(name).to_have_value("Newer draft")
+    check.click()
+    page.wait_for_function("edits.length >= 6")
+    page.evaluate("edits[5].reply(edits[2].body)")
+    expect(note).to_contain_text("differs from your edits")
+    expect(name).to_have_value("Newer draft")
+    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+    click("Save changes")
+    page.wait_for_function("edits.length >= 7")
+    page.evaluate("edits[6].reply(edits[6].body)")
+    expect(page.get_by_text("Profile saved.",exact=True)).to_be_visible()
+    expect(page.locator(".qs-summary h2")).to_have_text("Newer draft")
+    assert page.evaluate("edits.map(e=>e.method)") == ["PATCH","GET","PATCH","GET","GET","GET","PATCH"]
+    assert page.evaluate("edits.map(e=>e.owner)") == ["eq."+user["id"]]*7
+    assert not errors, errors
+    print("PASS",engine,"mobile profile malformed reply and read failure preserve newer edits until explicit save")
     panel = page.locator(".qs-device-help")
     field = panel.locator("input")
     for width, target, other in [(1280,"Primary","Backup"),(320,"Backup","Primary")]:
