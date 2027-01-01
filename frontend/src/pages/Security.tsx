@@ -1,4 +1,4 @@
-import { useState, type SyntheticEvent } from "react"
+import { useLayoutEffect, useRef, useState, type SyntheticEvent } from "react"
 import type { User } from "@supabase/supabase-js"
 import type { Step } from "../features/useAccount"
 import { validBirthday } from "../features/birthday"
@@ -10,11 +10,81 @@ const field = "mt-2 block w-full rounded-xl border border-white/15 bg-black/30 p
 const button = "w-full rounded-xl bg-violet-600 p-3 font-semibold hover:bg-violet-500 disabled:opacity-50"
 const login = <a className="block text-center text-violet-300" href="/login">Return to login</a>
 
-function SecurityForm({mode, onReset}: {onReset?:()=>void; mode: "forgot" | "reset" | "birthday"}) {
+function BirthdayForm() {
+  const [busy, lock] = useState(false)
+  const [checking, check] = useState(false)
+  const [message, tell] = useState("")
+  const [today] = useState(() => new Intl.DateTimeFormat("sv-SE",{timeZone:"Asia/Kolkata"}).format(new Date()))
+  const pending = useRef<AbortController | null>(null)
+  useLayoutEffect(() => () => pending.current?.abort(), [])
+
+  async function submit(e: SyntheticEvent<HTMLFormElement>) {
+    e.preventDefault()
+    if (!supabase || pending.current) return
+    const date = checking ? "" : String(new FormData(e.currentTarget).get("birthday") ?? "")
+    if (!checking && !validBirthday(date, today)) return tell("Enter a valid date of birth.")
+
+    const request = new AbortController()
+    const {signal} = request
+    pending.current = request
+    lock(true)
+    tell("")
+    // A lost reply does not tell us whether the server accepted the date.
+    function uncertain() {
+      pending.current = null
+      lock(false)
+      check(true)
+      tell(checking ? "Couldn’t check registration. Try checking again." :
+        "We couldn’t confirm the save. Check registration before submitting again.")
+    }
+    const timer = window.setTimeout(() => {
+      request.abort()
+      uncertain()
+    }, 12000)
+    signal.addEventListener("abort", () => window.clearTimeout(timer), {once:true})
+    try {
+      if (checking) {
+        const {data, error} = await supabase.rpc("qa_registered").abortSignal(signal)
+        if (signal.aborted) return
+        if (error || typeof data !== "boolean") return uncertain()
+        if (!data) {
+          pending.current = null
+          lock(false)
+          check(false)
+          tell("Registration is still incomplete. Review your date and submit again.")
+          return
+        }
+      } else {
+        const {error} = await supabase.rpc("qa_register_birth_date",{p_birth_date:date}).abortSignal(signal)
+        if (signal.aborted) return
+        if (error) return uncertain()
+      }
+      window.location.replace("/dashboard")
+    } catch {
+      if (!signal.aborted) uncertain()
+    } finally {
+      window.clearTimeout(timer)
+    }
+  }
+
+  return <Panel title="Complete registration">
+    <form onSubmit={submit} className="space-y-5 text-sm">
+      <p>Your date of birth is private. It won’t appear on your profile or the leaderboard.</p>
+      <label className="block">Date of birth<input className={field+" [color-scheme:dark]"} type="date"
+        name="birthday" autoComplete="bday" aria-describedby="birthday-hint" disabled={busy || checking}
+        onChange={() => tell("")} min="0001-01-01" max={today} required/></label>
+      <p id="birthday-hint" className="text-zinc-300">Use the date picker or type YYYY-MM-DD in a plain text field.</p>
+      <button className={button} disabled={busy}>{busy ? "Please wait…" :
+        checking ? "Check registration" : "Finish registration"}</button>
+    </form>
+    <p role="status" className="text-violet-200">{message}</p>
+  </Panel>
+}
+
+function SecurityForm({mode, onReset}: {onReset?:()=>void; mode: "forgot" | "reset"}) {
   const [busy, lock] = useState(false)
   const [message, tell] = useState("")
   const [done, finish] = useState(false)
-  const [today] = useState(() => new Intl.DateTimeFormat("sv-SE",{timeZone:"Asia/Kolkata"}).format(new Date()))
   async function submit(e: SyntheticEvent<HTMLFormElement>) {
     e.preventDefault()
     if (!supabase || busy) return
@@ -33,12 +103,6 @@ function SecurityForm({mode, onReset}: {onReset?:()=>void; mode: "forgot" | "res
         }
         form.reset()
         finish(true)
-      } else if (mode === "birthday") {
-        const date = read("birthday")
-        if (!validBirthday(date, today)) return tell("Enter a valid date of birth.")
-        const {error} = await supabase.rpc("qa_register_birth_date",{p_birth_date:date})
-        if (error) return tell("Couldn’t save your birth date. Check the date and try again.")
-        window.location.replace("/dashboard")
       } else {
         const password = read("password")
         if (password !== read("confirm")) return tell("The passwords do not match.")
@@ -51,29 +115,23 @@ function SecurityForm({mode, onReset}: {onReset?:()=>void; mode: "forgot" | "res
     } catch { tell("Connection failed. Check your connection and try again.") }
     finally { lock(false) }
   }
-  const titles = {forgot:"Forgot password?",reset:"Choose a new password",birthday:"Complete registration"}
+  const titles = {forgot:"Forgot password?",reset:"Choose a new password"}
   return <Panel title={done ? "Check your email" : titles[mode]}>
     {done ? <p>If this email is registered, look for a reset link in your inbox or spam folder. Only use the newest link.</p> :
     <form onSubmit={submit} className="space-y-5 text-sm">
       {mode === "forgot" ? <>
         <p>Enter the email you use for QArena. We’ll send a password reset link.</p>
         <label className="block">Registered email<input className={field} name="email" type="email" autoComplete="email" required/></label>
-      </> : mode === "birthday" ? <>
-        <p>Your date of birth is private. It won’t appear on your profile or the leaderboard.</p>
-        <label className="block">Date of birth<input className={field+" [color-scheme:dark]"} type="date"
-          name="birthday" autoComplete="bday" aria-describedby="birthday-hint"
-          onChange={() => tell("")} min="0001-01-01" max={today} required/></label>
-        <p id="birthday-hint" className="text-zinc-300">Use the date picker or type YYYY-MM-DD in a plain text field.</p>
       </> : <>
         <p>Choose a unique password with at least 8 characters.</p>
         <label className="block">New password<input className={field} type="password" name="password" autoComplete="new-password" minLength={8} required/></label>
         <label className="block">Confirm new password<input className={field} type="password" name="confirm" autoComplete="new-password" minLength={8} required/></label>
       </>}
       <button className={button} disabled={busy}>{busy ? "Please wait…" :
-        mode === "forgot" ? "Send reset link" : mode === "birthday" ? "Finish registration" : "Reset password"}</button>
+        mode === "forgot" ? "Send reset link" : "Reset password"}</button>
     </form>}
     <p role="status" className="text-violet-200">{message}</p>
-    {mode !== "birthday" && login}
+    {login}
   </Panel>
 }
 
@@ -105,7 +163,7 @@ export default function Security({user,step,recovery,validLink}:Props) {
   if (!user) return <SecurityForm mode="forgot"/>
   if (recovery && step === "ready") return <SecurityForm key="reset" mode="reset" onReset={completeReset}/>
   return <>
-    {step === "birthday" ? <SecurityForm key="birthday" mode="birthday"/> :
+    {step === "birthday" ? <BirthdayForm/> :
       <Panel title={step === "enroll" ? "Protect your account" : "Verify your sign-in"}>
         <p className="break-all text-sm text-zinc-300">{user.email}</p>
         <Authenticator user={user}/>

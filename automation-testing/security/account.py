@@ -635,4 +635,79 @@ with sync_playwright() as pw:
     assert ("PUT","/auth/v1/user") in calls
     assert not errors, errors
     print("PASS expired link, recovery isolation, backup MFA and password confirmation")
+
+    # A fresh page with a verified synthetic session but no completed registration.
+    p.close()
+    registered = False
+    p = browser.new_page(service_workers="block", reduced_motion="reduce", viewport={"width":320,"height":720})
+    p.route("**/*", mock)
+    p.on("pageerror",lambda e:errors.append(str(e)))
+    p.set_default_timeout(10000)
+    auth = dict(session("aal2"), expires_at=int(time.time())+3600)
+    p.add_init_script("localStorage.setItem('sb-qa-security-auth-token',JSON.stringify("+json.dumps(auth)+"))")
+    p.goto(origin+"/profile")
+    expect(p.locator("h1")).to_have_text("Complete registration", timeout=10000)
+    dob = p.locator('input[name="birthday"]')
+    dob.fill("2000-02-29")
+    p.evaluate("""() => {
+      const send = window.fetch.bind(window)
+      const state = window.registrationTest = {writes:0, checks:0}
+      window.fetch = (input, options) => {
+        const url = new URL(input.url || input, location.href)
+        if (url.href === 'https://qa-security.invalid/rest/v1/rpc/qa_register_birth_date') {
+          if (++state.writes === 1) return new Promise(resolve => {
+            const signal = options?.signal || input.signal
+            state.aborted = () => Boolean(signal?.aborted)
+            state.release = () => resolve(new Response(null, {status:204}))
+          })
+          return Promise.resolve(new Response('{"message":"Unavailable"}', {status:503}))
+        }
+        if (url.href === 'https://qa-security.invalid/rest/v1/rpc/qa_registered') {
+          if (++state.checks === 1) return Promise.resolve(new Response('"unknown"'))
+        }
+        return send(input, options)
+      }
+    }""")
+    dob.evaluate("el => {el.form.requestSubmit(); el.form.requestSubmit()}")
+    p.wait_for_function("!!registrationTest.release")
+    check = p.get_by_role("button",name="Check registration",exact=True)
+    expect(check).to_be_enabled(timeout=18000)
+    expect(dob).to_be_disabled()
+    expect(dob).to_have_value("2000-02-29")
+    assert p.evaluate("registrationTest.aborted()")
+    assert p.evaluate("[registrationTest.writes, registrationTest.checks]") == [1,0]
+    check.click()
+    expect(p.get_by_role("status")).to_contain_text("Try checking again")
+    expect(check).to_be_enabled()
+    assert p.evaluate("[registrationTest.writes, registrationTest.checks]") == [1,1]
+    check.click()
+    expect(p.get_by_role("status")).to_contain_text("still incomplete")
+    expect(dob).to_be_enabled()
+    expect(dob).to_have_value("2000-02-29")
+    assert p.evaluate("[registrationTest.writes, registrationTest.checks]") == [1,2]
+    print("PASS",engine,"registration deadline, single save, malformed status and read-only retry")
+
+    dob.fill("2001-01-01")
+    p.evaluate("""async () => {
+      registrationTest.release()
+      await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))
+    }""")
+    expect(p).to_have_url(origin+"/profile")
+    expect(dob).to_have_value("2001-01-01")
+    assert p.evaluate("document.documentElement.scrollWidth <= innerWidth")
+    p.get_by_role("button",name="Finish registration",exact=True).click()
+    expect(check).to_be_enabled()
+    assert p.evaluate("[registrationTest.writes, registrationTest.checks]") == [2,2]
+    # The second save was accepted, but its reply was lost. Check status and
+    # require a fresh session read on the dashboard without a third write.
+    registered = True
+    before = len(calls)
+    check.click()
+    p.wait_for_url(origin+"/dashboard")
+    expect(p.locator("h1")).to_contain_text("Welcome back",timeout=10000)
+    assert calls[before:].count(("POST","/rest/v1/rpc/qa_registered")) == 2, calls[before:]
+    assert ("GET","/auth/v1/user") in calls[before:]
+    assert ("POST","/rest/v1/rpc/qa_register_birth_date") not in calls[before:]
+    assert not errors, errors
+    print("PASS",engine,"late registration success ignored, explicit resubmit and confirmed dashboard recheck")
     browser.close()
