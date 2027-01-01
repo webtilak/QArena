@@ -7,7 +7,8 @@ let ready = false
 let dismissed = false
 let timer = 0
 let watchdog = 0
-let earliestHide = performance.now() + (reduce.matches ? 0 : 800)
+// Only explicitly labelled foreground operations have a minimum display time.
+let earliestHide = 0
 
 function hide() {
   window.clearTimeout(timer)
@@ -35,7 +36,7 @@ function sync() {
     if (overlay.hidden) {
       overlay.hidden = false
       if (content) content.inert = true
-      earliestHide = performance.now() + (reduce.matches ? 0 : 240)
+      earliestHide = 0
       watchdog = window.setTimeout(dismiss, 10000)
     }
   } else if (ready) {
