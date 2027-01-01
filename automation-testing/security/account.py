@@ -212,9 +212,65 @@ with sync_playwright() as pw:
     address.blur()
     expect(address).to_have_value(user["email"])
     assert address.evaluate("el => el.validity.valid"), "Invalid recovery email before submit"
-    p.get_by_role("button", name="Send reset link", exact=True).click()
+    # Hold only this page's synthetic reset-link requests, without sending email.
+    p.evaluate("""() => {
+      const send = window.fetch.bind(window)
+      const held = window.linkRequests = []
+      window.fetch = (input, options) => {
+        const url = new URL(input.url || input, location.href)
+        if (url.origin !== 'https://qa-security.invalid' || url.pathname !== '/auth/v1/recover')
+          return send(input, options)
+        return new Promise(resolve => held.push({
+          method:options.method, email:JSON.parse(options.body).email,
+          release: status => resolve(new Response(status===200 ? '{}' : '{"message":"Fixture error"}',
+            {status, headers:{'Content-Type':'application/json'}}))
+        }))
+      }
+    }""")
+    send_link = p.get_by_role("button", name="Send reset link", exact=True)
+    address.evaluate("el => { el.form.requestSubmit(); el.form.requestSubmit() }")
+    p.wait_for_function("linkRequests.length > 0")
+    expect(address).to_be_disabled()
+    expect(p.get_by_role("status")).to_contain_text("Check your inbox and spam folder",timeout=18000)
+    expect(send_link).to_be_enabled()
+    expect(address).to_have_value(user["email"])
+    assert p.evaluate("linkRequests.map(r => [r.method,r.email])") == [["POST",user["email"]]]
+    print("PASS",engine,"reset link deadline, duplicate prevention and no automatic resend")
+
+    address.fill("second@example.invalid")
+    expect(p.get_by_role("status")).to_be_empty()
+    send_link.click()
+    p.wait_for_function("linkRequests.length === 2")
+    p.evaluate("""async () => {
+      linkRequests[0].release(200)
+      await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))
+    }""")
+    heading("Forgot password?")
+    expect(address).to_be_disabled()
+    expect(address).to_have_value("second@example.invalid")
+    expect(p.get_by_role("button",name="Please wait…",exact=True)).to_be_disabled()
+    p.evaluate("linkRequests[1].release(429)")
+    expect(p.get_by_role("status")).to_contain_text("Wait a few minutes")
+    expect(send_link).to_be_enabled()
+    expect(address).to_have_value("second@example.invalid")
+    assert p.evaluate("linkRequests.map(r => r.email)") == [user["email"],"second@example.invalid"]
+    print("PASS",engine,"late reset email reply cannot clear a newer address or unlock an active request")
+    # Keep the same generic confirmation for a non-transient rejection and a success.
+    send_link.click()
+    p.wait_for_function("linkRequests.length === 3")
+    p.evaluate("linkRequests[2].release(422)")
     heading("Check your email")
+    generic = p.locator("main").inner_text()
+    assert "Fixture error" not in generic and "second@example.invalid" not in generic
+    p.reload()
+    heading("Forgot password?")
+    address.fill(user["email"])
+    send_link.click()
+    heading("Check your email")
+    assert p.locator("main").inner_text() == generic
     assert ("POST","/auth/v1/recover") in calls
+    assert not errors,errors
+    print("PASS",engine,"reset link confirmation keeps account status private")
     click("Return to login")
     heading("Welcome back")
     fill("email",user["email"])

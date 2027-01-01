@@ -85,19 +85,34 @@ function SecurityForm({mode, onReset}: {onReset?:()=>void; mode: "forgot" | "res
   const [busy, lock] = useState(false)
   const [message, tell] = useState("")
   const [done, finish] = useState(false)
+  const active = useRef<{timer?: number} | null>(null)
+  useLayoutEffect(() => () => {
+    window.clearTimeout(active.current?.timer)
+    active.current = null
+  }, [])
   async function submit(e: SyntheticEvent<HTMLFormElement>) {
     e.preventDefault()
-    if (!supabase || busy) return
+    if (!supabase || active.current || done) return
     const form = e.currentTarget
     const data = new FormData(form)
     const read = (name:string) => String(data.get(name) ?? "")
+    const request: {timer?: number} = {}
+    active.current = request
     lock(true)
     tell("")
     try {
       if (mode === "forgot") {
+        // The SDK cannot cancel a reset email. Ignore a late result and never resend automatically.
+        request.timer = window.setTimeout(() => {
+          if (active.current !== request) return
+          active.current = null
+          lock(false)
+          tell("We couldn’t confirm the request. Check your inbox and spam folder before trying again. Use only the newest link.")
+        }, 12000)
         const {error} = await supabase.auth.resetPasswordForEmail(read("email").trim(), {
           redirectTo: window.location.origin + "/reset-password",
         })
+        if (active.current !== request) return
         if (error && (error.status === 429 || !error.status || error.status >= 500)) {
           return tell("Couldn’t send a link right now. Wait a few minutes and try again.")
         }
@@ -112,8 +127,15 @@ function SecurityForm({mode, onReset}: {onReset?:()=>void; mode: "forgot" | "res
         form.reset()
         onReset?.()
       }
-    } catch { tell("Connection failed. Check your connection and try again.") }
-    finally { lock(false) }
+    } catch {
+      if (active.current === request) tell("Connection failed. Check your connection and try again.")
+    } finally {
+      window.clearTimeout(request.timer)
+      if (active.current === request) {
+        active.current = null
+        lock(false)
+      }
+    }
   }
   const titles = {forgot:"Forgot password?",reset:"Choose a new password"}
   return <Panel title={done ? "Check your email" : titles[mode]}>
@@ -121,7 +143,8 @@ function SecurityForm({mode, onReset}: {onReset?:()=>void; mode: "forgot" | "res
     <form onSubmit={submit} className="space-y-5 text-sm">
       {mode === "forgot" ? <>
         <p>Enter the email you use for QArena. We’ll send a password reset link.</p>
-        <label className="block">Registered email<input className={field} name="email" type="email" autoComplete="email" required/></label>
+        <label className="block">Registered email<input className={field} name="email" type="email" autoComplete="email"
+          disabled={busy} onChange={() => tell("")} required/></label>
       </> : <>
         <p>Choose a unique password with at least 8 characters.</p>
         <label className="block">New password<input className={field} type="password" name="password" autoComplete="new-password" minLength={8} required/></label>
