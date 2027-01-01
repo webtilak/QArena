@@ -302,16 +302,21 @@ with sync_playwright() as pw:
     # refresh races deterministic without sending any live answers.
     p.evaluate("""() => {
       const original = window.fetch.bind(window)
+      // Simulate a past year boundary so the test session stays valid.
+      // Keep real timers for network deadlines.
+      const now = Date.now
+      window.setPracticeTime = iso => { Date.now = iso ? () => Date.parse(iso) : now }
+      setPracticeTime('2024-12-30T18:29:59.900Z')
       window.dailyCalls = []
       window.fetch = (url, init) => {
         if (!String(url).endsWith('/rest/v1/rpc/qa_daily')) return original(url, init)
         return new Promise((resolve, reject) => {
-          const call = {args: JSON.parse(init.body), aborted: false, release: () => {
+          const call = {args: JSON.parse(init.body), aborted: false, release: (changes={}) => {
             resolve(new Response(JSON.stringify({
-              day:'2026-12-30', topic:'Testing', prompt:'Which check confirms a fix?',
+              day:'2024-12-30', topic:'Testing', prompt:'Which check confirms a fix?',
               choices:['Retesting','Load testing'], done:call.args.p_choice===1,
               last:call.args.p_choice, tries:0, explanation:'Retest the fix.',
-              streak:1, best:1, recent:1, active:true
+              streak:1, best:1, recent:1, active:true, ...changes
             }), {headers:{'Content-Type':'application/json'}}))
           }}
           window.dailyCalls.push(call)
@@ -354,6 +359,61 @@ with sync_playwright() as pw:
     expect(practice.get_by_role("alert")).to_have_count(0)
     assert p.evaluate("dailyCalls.map(c=>c.args.p_choice)") == [None,1,None,None]
     print("PASS stalled read cancelled and manual reload recovered")
+    # One answer straddles midnight IST. A focus burst must not replay it.
+    practice.locator("input").first.check()
+    practice.get_by_role("button",name="Check answer").click()
+    p.wait_for_function("dailyCalls.length === 5")
+    p.evaluate("""() => {
+      setPracticeTime('2024-12-30T18:30:00.100Z')
+      focusBurst()
+      dailyCalls[4].release()
+    }""")
+    expect(practice).not_to_contain_text("Practice complete")
+    p.wait_for_function("dailyCalls.length >= 6")
+    assert p.evaluate("dailyCalls[4].args.p_day === '2024-12-30' && !dailyCalls[4].aborted")
+    expect(practice.locator("time")).to_have_count(0)
+    expect(practice.locator("input")).to_have_count(0)
+    p.evaluate("""dailyCalls[5].release({day:'2024-12-31', prompt:'Which cases cover a boundary?',
+      choices:['Only valid inputs','Below, at and above'], active:false, streak:2})""")
+    expect(practice).to_contain_text("Which cases cover a boundary?")
+    expect(practice.locator("time")).to_have_attribute("datetime","2024-12-31")
+    expect(practice.locator("input:checked")).to_have_count(0)
+    expect(practice.get_by_role("button",name="Check answer")).to_be_disabled()
+    stats = p.locator(".qd-stats strong")
+    expect(stats.last).to_have_text("2")
+    expect(stats.first).to_have_text("20")
+    assert p.evaluate("dailyCalls.slice(4).map(c=>[c.args.p_day,c.args.p_choice])") == [
+        ["2024-12-30",1],[None,None]]
+    print("PASS",engine,"midnight IST answer refreshes the new question once without replay or extra XP")
+
+    # Restoring a hidden tab need not cause a focus event. Supersede an old read.
+    p.evaluate("focusBurst()")
+    p.wait_for_function("dailyCalls.length === 7")
+    p.evaluate("""() => {
+      setPracticeTime('2024-12-31T18:30:01Z')
+      document.dispatchEvent(new Event('visibilitychange'))
+    }""")
+    p.wait_for_function("dailyCalls.length >= 8")
+    assert p.evaluate("dailyCalls[6].aborted")
+    expect(practice.locator("time")).to_have_count(0)
+    p.evaluate("""dailyCalls[7].release({day:'2025-01-01',prompt:'What is a smoke test?',active:false})""")
+    expect(practice).to_contain_text("What is a smoke test?")
+    expect(practice.locator("time")).to_have_attribute("datetime","2025-01-01")
+    assert p.evaluate("dailyCalls.slice(6).map(c=>[c.args.p_day,c.args.p_choice])") == [[None,None]]*2
+    print("PASS",engine,"visible dashboard replaces an outdated daily read at the IST year boundary")
+
+    # If the click beats the scheduled refresh, discard its stale selection.
+    practice.locator("input").last.check()
+    p.evaluate("setPracticeTime('2025-01-01T18:30:00.100Z')")
+    practice.get_by_role("button",name="Check answer").click()
+    p.wait_for_function("dailyCalls.length >= 9")
+    assert p.evaluate("dailyCalls.slice(8).map(c=>[c.args.p_day,c.args.p_choice])") == [[None,None]]
+    p.evaluate("""dailyCalls[8].release({day:'2025-01-02',prompt:'What is regression testing?',active:false})""")
+    expect(practice).to_contain_text("What is regression testing?")
+    expect(practice.locator("input:checked")).to_have_count(0)
+    expect(stats.first).to_have_text("20")
+    p.evaluate("setPracticeTime(null)")
+    print("PASS",engine,"stale answer click triggers a read without submitting the old choice")
     print("PASS registered dashboard and session recheck")
     start = len(calls)
     p.goto(origin+"/reports?attempts=1")
