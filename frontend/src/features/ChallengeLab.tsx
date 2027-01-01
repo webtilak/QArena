@@ -16,6 +16,16 @@ import { Link } from "react-router-dom"
 import type { ReactNode } from "react"
 import { assess, type Lab, type Run, type Report } from "./labs"
 
+const unconfirmed = "Save unconfirmed. Check submission history before retrying."
+
+function isReceipt(value: unknown): value is Receipt {
+  if (!value || typeof value !== "object") return false
+  const { ticket, outcome, feedback } = value as Partial<Receipt>
+  return typeof ticket === "number" && Number.isSafeInteger(ticket) && ticket > 0 &&
+    (outcome === "Accepted" || outcome === "Duplicate" || outcome === "Rejected") &&
+    typeof feedback === "string"
+}
+
 const panel = "rounded-2xl border border-white/10 bg-[#111114] p-5 sm:p-7"
 const field = "mt-2 block w-full rounded-xl border border-white/15 bg-[#09090c] p-3 text-white focus:outline-violet-400"
 const action = "rounded-xl bg-violet-600 px-5 py-3 font-semibold hover:bg-violet-500 disabled:opacity-40"
@@ -142,7 +152,8 @@ function Workspace({owner, difficulty = "Easy", points = 20, bonus = 0, resetCar
   }
 
   const [snapshot,setSnapshot]=useState("")
-  const sending=useRef(false)
+  const sending=useRef<(() => void) | null>(null)
+  useEffect(() => () => sending.current?.(), [])
   const practiceForm=useRef<HTMLFormElement>(null)
   function revisit(){
     const form=practiceForm.current
@@ -198,7 +209,7 @@ function Workspace({owner, difficulty = "Easy", points = 20, bonus = 0, resetCar
     </span>
   }
 
-  async function submit(event: SyntheticEvent<HTMLFormElement>) {
+  function submit(event: SyntheticEvent<HTMLFormElement>) {
     event.preventDefault()
     if (!run || saving || sending.current || loading || failed) return
     const data = new FormData(event.currentTarget)
@@ -220,27 +231,30 @@ function Workspace({owner, difficulty = "Easy", points = 20, bonus = 0, resetCar
       return
     }
     const issue=assess(lab,run,read("expected"),reports)
-    if (!supabase) return setFeedback("Check your Supabase configuration.")
-    sending.current=true
-    let confirmed=false
+    const client = supabase
+    if (!client) return setFeedback("Check your Supabase configuration.")
     setSaving(true)
     record(null)
     setFeedback("Submitted · checking evidence…")
-    try {
-      const {data: result,error}=await supabase.rpc("qa_file_report",{
+    function finish() {
+      sending.current=null
+      setSaving(false)
+    }
+    // One write per click. Aborting the wait cannot guarantee a server rollback.
+    sending.current=readWithDeadline(async signal => {
+      const {data: result,error}=await client.rpc("qa_file_report",{
         p_account:owner,p_lab:labId,p_evidence:facts,p_image:image,
         p_details:{title,steps,actual:run.actual,expected:read("expected"),severity:read("severity"),
           priority:read("priority").slice(0,2),module:read("module"),description:read("description"),
           conditions:read("conditions"),environment:read("environment"),browser}
-      })
-      if(error||!result?.ticket){
-        setFeedback(error?.code==="QA429"?"Please wait one minute before submitting again.":
-          error?.code==="QA413"?"50 screenshots saved. Remove this image to submit without it.":
-          "Could not save ("+(error?.code??"unknown")+"). Check your connection and report migration.")
-        return
-      }
-      const saved=result as Receipt
-      confirmed=true
+      }).abortSignal(signal)
+      if(error?.code==="QA429")return "Please wait one minute before submitting again."
+      if(error?.code==="QA413")return "50 screenshots saved. Remove this image to submit without it."
+      if(error || !isReceipt(result))throw Error("Unconfirmed submission")
+      return result
+    }, saved => {
+      finish()
+      if(typeof saved==="string")return setFeedback(saved)
       record(saved)
       if(saved.outcome==="Rejected"){
         const mismatch=run.rule!==read("expected") && lab.defects.includes(run.rule)
@@ -255,13 +269,10 @@ function Workspace({owner, difficulty = "Easy", points = 20, bonus = 0, resetCar
       setReports([])
       setLoading(true)
       refresh({rule:run.rule, added})
-    } catch {
-      setFeedback(confirmed?"Ticket saved. Refresh to update challenge progress.":
-        "Save unconfirmed. Check submission history before retrying.")
-    } finally {
-      sending.current=false
-      setSaving(false)
-    }
+    }, () => {
+      finish()
+      setFeedback(unconfirmed)
+    })
   }
 
   const reportPanel=(
@@ -348,6 +359,9 @@ function Workspace({owner, difficulty = "Easy", points = 20, bonus = 0, resetCar
           </fieldset>
         </form>
         <p role="status" className="mt-4 text-violet-300">{feedback}</p>
+        {feedback===unconfirmed&&<Link className="qw-link" to="/reports?attempts=1" target="_blank" rel="noopener">
+          Open submission history in a new tab ↗
+        </Link>}
         {receipt&&<div className="qa48"><b>QA-{receipt.ticket}</b> <span data-result={receipt.outcome}>{receipt.outcome}</span>
           <div className="q50-reward" data-testid="ticket-reward">
             {receipt.outcome==="Accepted"?"+"+points+" XP for this report":"0 XP for this attempt"}

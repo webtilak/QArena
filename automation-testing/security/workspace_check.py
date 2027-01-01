@@ -140,6 +140,65 @@ with sync_playwright() as pw:
     assert writes == ["Subtraction loses the sign"]*2
     print("PASS",engine,"interactive refresh and deliberate duplicate without extra XP")
 
+    # Keep the actual app and RPC client. Only replace the response to the report write.
+    page.evaluate("""() => {
+      const send = window.fetch.bind(window)
+      window.saveCalls = 0
+      window.fetch = (input, options) => {
+        if (!String(input.url || input).includes('/rest/v1/rpc/qa_file_report'))
+          return send(input,options)
+        window.saveCalls++
+        const receipt = (ticket, outcome) => new Response(JSON.stringify({ticket,outcome,feedback:'Fixture'}),
+          {headers:{'Content-Type':'application/json'}})
+        if (window.saveCalls === 1) {
+          const signal = options?.signal || input.signal
+          signal?.addEventListener('abort',()=>{window.saveCancelled=true})
+          return new Promise(resolve=>{window.releaseSave=()=>resolve(receipt(1201,'Accepted'))})
+        }
+        if (window.saveCalls === 2) return Promise.reject(new TypeError('Lost reply'))
+        if (window.saveCalls === 3) return Promise.resolve(receipt(1203,'Unexpected'))
+        if (window.saveCalls === 4 || window.saveCalls === 5)
+          return Promise.resolve(new Response(JSON.stringify({code:window.saveCalls===4?'QA429':'QA413'}),
+            {status:400,headers:{'Content-Type':'application/json'}}))
+        return Promise.resolve(receipt(1206,'Rejected'))
+      }
+    }""")
+    status = form.locator("p[role=status]")
+    title = form.locator("input[name=title]")
+    retry = form.get_by_role("button",name="Submit report",exact=True)
+    history = form.locator("a[href='/reports?attempts=1']")
+    submit()
+    expect(form.get_by_role("button",name="Saving…")).to_be_disabled()
+    expect(status).to_contain_text("Save unconfirmed",timeout=18000)
+    expect(retry).to_be_enabled()
+    expect(history).to_be_visible()
+    expect(title).to_have_value("Subtraction loses the sign")
+    assert page.evaluate("window.saveCancelled === true && window.saveCalls === 1")
+    print("PASS",engine,"stalled submission unlocked with draft and history link, no automatic retry")
+
+    for number in (2,3):
+        title.fill("New report draft "+str(number))
+        retry.click()
+        expect(status).to_contain_text("Save unconfirmed")
+        expect(form.locator("[data-result]")).to_have_count(0)
+        expect(history).to_be_visible()
+        expect(title).to_have_value("New report draft "+str(number))
+        assert page.evaluate("window.saveCalls") == number
+    for message in ("Please wait one minute","50 screenshots saved"):
+        retry.click()
+        expect(status).to_contain_text(message)
+        expect(history).to_have_count(0)
+    retry.click()
+    expect(form.locator("[data-result]")).to_have_text("Rejected")
+    await_late = """async () => { releaseSave(); await new Promise(r=>setTimeout(r,0)) }"""
+    page.evaluate(await_late)
+    expect(form).to_contain_text("QA-1206")
+    expect(form.locator("[data-result]")).to_have_text("Rejected")
+    expect(title).to_have_value("New report draft 3")
+    expect(count).to_have_attribute("value","5")
+    assert page.evaluate("window.saveCalls") == 6 and not reads
+    print("PASS",engine,"lost and malformed replies, explicit limits and late ticket isolation")
+
     # A stalled response may still arrive after a retry succeeds.
     page.add_init_script("""(() => {
       const send = window.fetch.bind(window)
