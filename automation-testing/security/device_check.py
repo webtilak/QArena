@@ -91,6 +91,82 @@ def route_request(route):
     errors.append("Unexpected request "+req.method+" "+path)
     route.abort()
 
+def check_session(browser, engine):
+    context = browser.new_context(service_workers="block", reduced_motion="reduce")
+    context.set_default_timeout(10000)
+    reads = []
+    def intercept(route):
+        req = route.request
+        if req.url == host+"/auth/v1/logout?scope=local" and req.method == "POST":
+            return route.fulfill(json={}, headers={"Access-Control-Allow-Origin":origin})
+        if req.url.startswith(host+"/rest/v1/") and urlsplit(req.url).path != "/rest/v1/rpc/qa_registered":
+            reads.append(urlsplit(req.url).path)
+        return route_request(route)
+    context.route("**/*", intercept)
+    context.on("page", lambda tab: tab.on("pageerror", lambda e: errors.append(str(e))))
+
+    def pending_tab():
+        tab = context.new_page()
+        # Ignore cancellation on purpose so a late success still reaches the client.
+        tab.add_init_script("""(() => {
+          if (sessionStorage.heldOnce) return
+          const send = window.fetch.bind(window)
+          window.fetch = (input, options) => {
+            const url = new URL(input.url || input, location.href)
+            if (url.href !== 'https://qa-security.invalid/rest/v1/rpc/qa_registered')
+              return send(input, options)
+            sessionStorage.heldOnce = 'yes'
+            return new Promise(resolve => {
+              const signal = options?.signal || input.signal
+              window.held = {
+                cancelled: () => Boolean(signal?.aborted),
+                release: () => resolve(new Response('true', {headers:{'Content-Type':'application/json'}}))
+              }
+            })
+          }
+        })()""")
+        tab.goto(origin+"/profile")
+        tab.wait_for_function("!!window.held")
+        expect(tab.get_by_role("heading",name="My account")).to_have_count(0)
+        return tab
+
+    def late_success(tab):
+        tab.evaluate("""async () => {
+          window.held.release()
+          await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))
+        }""")
+        expect(tab.get_by_role("heading",name="My account")).to_have_count(0)
+        assert not reads and not errors, (reads, errors)
+
+    seed = context.new_page()
+    seed.goto(origin+"/login")
+    seed.evaluate("s => localStorage.setItem('sb-qa-security-auth-token',JSON.stringify(s))", session())
+    seed.close()
+    first = pending_tab()
+    alert = first.get_by_role("alert")
+    expect(alert).to_contain_text("verify your session", timeout=18000)
+    assert first.evaluate("held.cancelled()"), "Timed-out registration lookup was not aborted"
+    late_success(first)
+    expect(alert).to_be_visible()
+    first.get_by_role("button",name="Try again").click()
+    expect(first.locator(".qs-sections")).to_be_visible(timeout=10000)
+    assert sorted(reads) == ["/rest/v1/profiles","/rest/v1/user_progress"], reads
+    print("PASS", engine, "session deadline cancels registration, ignores late success and allows retry")
+
+    reads.clear()
+    second = pending_tab()
+    first.get_by_role("button",name="Log out",exact=True).click()
+    expect(first).to_have_url(origin+"/login", timeout=10000)
+    expect(second).to_have_url(origin+"/login", timeout=10000)
+    assert second.evaluate("held.cancelled()"), "Signed-out registration lookup was not aborted"
+    late_success(second)
+    expect(second).to_have_url(origin+"/login")
+    second.goto(origin+"/profile")
+    expect(second).to_have_url(origin+"/login", timeout=10000)
+    assert not reads and not errors, (reads, errors)
+    print("PASS", engine, "cross-tab logout cancels registration and keeps profile closed after a late success")
+    context.close()
+
 with sync_playwright() as pw:
     engine = os.environ.get("QA_BROWSER","chromium")
     if engine not in ("chromium","firefox","webkit"):
@@ -385,4 +461,6 @@ with sync_playwright() as pw:
         expect(page.locator(".qs-device-result")).to_have_count(0)
         assert not errors, errors
         print("PASS", engine, width, "cancel, stale inventory, wrong code, single verification, refresh")
+    page.close()
+    check_session(browser, engine)
     browser.close()

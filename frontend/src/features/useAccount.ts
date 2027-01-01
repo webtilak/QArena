@@ -23,8 +23,16 @@ export function useVerifiedAccount() {
     let verifying = ""
     let task = 0
     let timeout = 0
-    function expire() {
+    let registration: AbortController | undefined
+    function invalidate() {
       revision++
+      window.clearTimeout(task)
+      window.clearTimeout(timeout)
+      registration?.abort()
+      registration = undefined
+    }
+    function expire() {
+      invalidate()
       current = verifying = ""
       setUser(undefined)
       setFailed(true)
@@ -32,12 +40,11 @@ export function useVerifiedAccount() {
     timeout = window.setTimeout(expire, 12000)
     const { data } = client.auth.onAuthStateChange((event, session) => {
       const id = session?.user.id
-      if (id && (current === id || verifying === id) && token === session?.access_token &&
+      if (id && !session?.user.is_anonymous && (current === id || verifying === id) && token === session?.access_token &&
           event !== "SIGNED_OUT" && event !== "MFA_CHALLENGE_VERIFIED") return
       token = session?.access_token ?? ""
-      const ticket = ++revision
-      window.clearTimeout(task)
-      window.clearTimeout(timeout)
+      invalidate()
+      const ticket = revision
       current = verifying = ""
       setFailed(false)
       if (!id || event === "SIGNED_OUT" || session?.user.is_anonymous) {
@@ -68,12 +75,16 @@ export function useVerifiedAccount() {
           let next: Step = "enroll"
           if (factors.length) {
             const level = await client.auth.mfa.getAuthenticatorAssuranceLevel()
+            if (revision !== ticket) return
             if (level.error) throw level.error
             next = "challenge"
             if (level.data.currentLevel === "aal2") {
               next = "ready"
               if (!recoveryPage) {
-                const registered = await client.rpc("qa_registered")
+                registration = new AbortController()
+                const registered = await client.rpc("qa_registered").abortSignal(registration.signal)
+                if (revision !== ticket) return
+                registration = undefined
                 if (registered.error || typeof registered.data !== "boolean") throw new Error("Registration unavailable")
                 if (!registered.data) next = "birthday"
               }
@@ -86,14 +97,12 @@ export function useVerifiedAccount() {
           current = id
           setUser(member)
         } catch {
-          if (ticket === revision) { window.clearTimeout(timeout); expire() }
+          if (ticket === revision) expire()
         }
       }, 0)
     })
     return () => {
-      revision++
-      window.clearTimeout(task)
-      window.clearTimeout(timeout)
+      invalidate()
       data.subscription.unsubscribe()
     }
   }, [])
