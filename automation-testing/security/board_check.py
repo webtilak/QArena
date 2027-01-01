@@ -43,7 +43,8 @@ def intercept(route):
         queries.append(args)
         matches = [r for r in rows if args["p_search"].lower() in r["handle"].lower()]
         n = args["p_page"]
-        return send(dict(alias="Player_13", mine=rows[-1], total=len(rows), top=rows[:3],
+        mine = rows[-1] if len(rows) == 13 else None
+        return send(dict(alias=mine["handle"] if mine else None, mine=mine, total=len(rows), top=rows[:3],
                          topCount=3, current=n, matched=len(matches), pages=2 if len(matches)>10 else 1,
                          rows=matches[(n-1)*10:n*10]))
     errors.append(urlsplit(req.url).path)
@@ -167,6 +168,102 @@ with sync_playwright() as pw:
     expect(table.locator("tbody tr")).to_have_count(3)
     assert queries[before:] == [dict(p_period="week", p_search="", p_page=2)]
     print("PASS", engine, "whitespace preserved pagination without redundant search")
+    # Hold a real client RPC at the fetch boundary. It may resolve after abort.
+    page.evaluate("""() => {
+      const send = window.fetch.bind(window)
+      window.aliasCalls = []
+      window.fetch = (input, options) => {
+        const url = String(input.url || input)
+        if (url.endsWith('/auth/v1/user') && window.holdUser) {
+          window.holdUser = false
+          return new Promise(resolve => {
+            window.resumeUser = () => resolve(send(input, options))
+          })
+        }
+        if (!url.endsWith('/rpc/qa_board_alias')) return send(input, options)
+        return new Promise(resolve => {
+          const signal = options?.signal || input.signal
+          aliasCalls.push({
+            handle: JSON.parse(options.body).p_handle,
+            get aborted() { return signal?.aborted === true },
+            reply(status = 204, body = null) {
+              resolve(new Response(body && JSON.stringify(body), {
+                status, headers:{'Content-Type':'application/json'}
+              }))
+            }
+          })
+        })
+      }
+    }""")
+    manage = page.get_by_text("Manage alias and visibility", exact=True)
+    manage.click()
+    alias = page.get_by_role("textbox", name="Leaderboard alias")
+    save = page.get_by_role("button", name="Save alias", exact=True)
+    leave = page.get_by_role("button", name="Leave leaderboard", exact=True)
+    alias.fill("NextPlayer")
+    before = len(queries)
+    save.click()
+    page.wait_for_function("aliasCalls.length === 1")
+    expect(refresh).to_be_disabled()
+    expect(refresh).to_be_enabled(timeout=18000)
+    alert = page.get_by_role("alert")
+    profile = page.locator(".qb-personal h2")
+    expect(alert).to_contain_text("Could not confirm the change")
+    expect(profile).to_have_count(0)
+    assert page.evaluate("aliasCalls[0].aborted")
+    assert len(queries) == before
+    # The server accepted the change, but the response got lost.
+    rows[-1]["handle"] = "NextPlayer"
+    refresh.click()
+    expect(profile).to_have_text("NextPlayer")
+    assert queries[before:] == [dict(p_period="week", p_search="", p_page=2)]
+    assert page.evaluate("aliasCalls.map(c=>c.handle)") == ["NextPlayer"]
+    print("PASS", engine, "alias timeout and read-only refresh without replay")
+
+    manage.click()
+    alias.fill("Taken_17")
+    save.click()
+    page.wait_for_function("aliasCalls.length === 2")
+    page.evaluate("aliasCalls[0].reply()")
+    page.evaluate("aliasCalls[1].reply(409, {code:'23505', message:'Conflict'})")
+    expect(page.locator(".qb-notice")).to_have_text("That alias is taken. Try another.")
+    expect(alias).to_have_value("Taken_17")
+    expect(profile).to_have_text("NextPlayer")
+    expect(leave).to_be_enabled()
+    assert len(queries) == before + 1
+    print("PASS", engine, "late alias success cannot replace a newer conflict")
+
+    # A delayed user lookup may finish after the deadline. No write may follow.
+    page.evaluate("window.holdUser = true")
+    leave.click()
+    page.wait_for_function("typeof window.resumeUser === 'function'")
+    expect(page.locator(".qb-notice")).to_contain_text("No change was sent", timeout=18000)
+    expect(leave).to_be_enabled()
+    page.evaluate("resumeUser()")
+    expect(profile).to_have_text("NextPlayer")
+    # The next deliberate action must be the only leave request.
+    leave.click()
+    page.wait_for_function("aliasCalls.length >= 3")
+    page.evaluate("aliasCalls[2].reply(503, {message:'Unavailable'})")
+    expect(alert).to_contain_text("Could not confirm the change")
+    expect(profile).to_have_count(0)
+    rows.pop()
+    refresh.click()
+    expect(profile).to_have_text("Join with an alias")
+    assert page.evaluate("aliasCalls.map(c=>c.handle)") == ["NextPlayer","Taken_17",""]
+    assert len(queries) == before + 2
+    print("PASS", engine, "expired session check sends nothing and unconfirmed leave recovers by refresh")
+
+    alias.fill("Fresh_17")
+    page.get_by_role("button", name="Join leaderboard").click()
+    page.wait_for_function("aliasCalls.length === 4")
+    rows.append(dict(handle="Fresh_17", place=13, bugs=1, points=187))
+    page.evaluate("aliasCalls[3].reply()")
+    expect(profile).to_have_text("Fresh_17")
+    expect(page.locator(".qb-notice")).to_have_text("Alias saved.")
+    assert queries[-1] == dict(p_period="week", p_search="", p_page=1)
+    assert page.evaluate("aliasCalls.map(c=>c.handle)") == ["NextPlayer","Taken_17","","Fresh_17"]
+    print("PASS", engine, "confirmed rejoin refreshes standings and preserves period")
     assert not errors, errors
     browser.close()
     print("PASS",engine,"pagination, search, period reset, missing chunk recovery")

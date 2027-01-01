@@ -1,4 +1,4 @@
-import { useState, useEffect, type SyntheticEvent } from "react"
+import { useState, useEffect, useRef, type SyntheticEvent } from "react"
 import { Link } from "react-router-dom"
 import { Trophy, RefreshCw, Search } from "lucide-react"
 import { supabase } from "../lib/supabase"
@@ -59,19 +59,55 @@ function Standings({ account }: { account: string }) {
     return ()=>{active=false; window.clearTimeout(deadline); window.clearTimeout(timer); controller.abort()}
   },[period,version,query,page])
 
+  // The session check and the write share one deadline. A late session
+  // result must never start a write after timeout or navigation.
+  const update = useRef<AbortController | null>(null)
+  useEffect(()=>()=>{ update.current?.abort() },[])
+
   async function change(value: string) {
-    if (saving || !supabase) return
+    if (loading || update.current || !supabase) return
+    const controller = new AbortController()
+    const { signal } = controller
+    update.current = controller
     setSaving(true)
     setNote("")
+    let sent = false
+    function failed() {
+      if (!sent) {
+        setNote("Could not verify your session. No change was sent. Try again.")
+        return
+      }
+      // The server may have applied the change. Recheck before another edit.
+      setData(null)
+      setError("Could not confirm the change. Select Refresh to check your alias and visibility.")
+    }
+    const deadline = window.setTimeout(() => {
+      controller.abort()
+      update.current = null
+      setSaving(false)
+      failed()
+    }, 12000)
+    signal.addEventListener("abort",()=>window.clearTimeout(deadline),{once:true})
     try {
       const auth = await supabase.auth.getUser()
-      if (auth.data.user?.id !== account) throw new Error()
-      const {error} = await supabase.rpc("qa_board_alias",{p_handle:value})
-      if (error) return setNote(error.code==="23505" ? "That alias is taken. Try another." : "Alias could not be saved. Try again.")
+      if (signal.aborted) return
+      if (auth.error || auth.data.user?.id !== account) return failed()
+      sent = true
+      const {error} = await supabase.rpc("qa_board_alias",{p_handle:value}).abortSignal(signal)
+      if (signal.aborted) return
+      if (error?.code==="23505") return setNote("That alias is taken. Try another.")
+      if (error) return failed()
       setNote(value ? "Alias saved." : "You left the leaderboard. Your reports and XP are unchanged.")
       setSearch(""); setPage(1); reload()
-    } catch { setNote("Check your session and try again.") }
-    finally {setSaving(false)}
+    } catch {
+      if (!signal.aborted) failed()
+    } finally {
+      window.clearTimeout(deadline)
+      if (update.current===controller) {
+        update.current = null
+        if (!signal.aborted) setSaving(false)
+      }
+    }
   }
   function submit(event: SyntheticEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -114,8 +150,8 @@ function Standings({ account }: { account: string }) {
           <form onSubmit={submit}>
             <input aria-label="Leaderboard alias" aria-describedby="qb-consent" placeholder="e.g. BugScout_17" maxLength={20} value={alias}
               onChange={e=>setAlias(e.target.value)} disabled={saving} autoComplete="off"/>
-            <button disabled={saving} className="qb-button qb-primary">{data.alias?"Save alias":"Join leaderboard"}</button>
-            {data.alias&&<button type="button" className="qb-button qb-leave" disabled={saving} onClick={()=>void change("")}>Leave leaderboard</button>}
+            <button disabled={saving||loading} className="qb-button qb-primary">{data.alias?"Save alias":"Join leaderboard"}</button>
+            {data.alias&&<button type="button" className="qb-button qb-leave" disabled={saving||loading} onClick={()=>void change("")}>Leave leaderboard</button>}
           </form>
         </details>
       </section>
@@ -129,7 +165,7 @@ function Standings({ account }: { account: string }) {
         <section className="qb-panel qb-list">
           <div className="qb-row">
             <h2>Standings <span aria-live="polite">{search.trim()?view.matched+" of ":""}{data.total}</span></h2>
-            <label><Search size={16} aria-hidden="true"/><input type="search" maxLength={40} aria-label="Search aliases" placeholder="Search aliases" value={search}
+            <label><Search size={16} aria-hidden="true"/><input type="search" disabled={saving} maxLength={40} aria-label="Search aliases" placeholder="Search aliases" value={search}
               onChange={e=>{
                 const next = e.target.value
                 setSearch(next)
@@ -140,7 +176,7 @@ function Standings({ account }: { account: string }) {
               }}/></label>
           </div>
           {error?<p role="alert">{error}</p>:loading?<p role="status">Updating standings…</p>:!view.rows.length?<div className="qb-empty"><p role="status">No matching aliases.</p>
-            <button className="qb-button" onClick={()=>{setLoading(true);setSearch("");setPage(1)}}>Clear search</button></div>:
+            <button className="qb-button" disabled={saving} onClick={()=>{setLoading(true);setSearch("");setPage(1)}}>Clear search</button></div>:
           <table aria-label="Leaderboard standings">
             <thead><tr><th scope="col">Rank</th><th scope="col">Alias</th><th scope="col">Bugs</th><th scope="col">XP</th></tr></thead>
             <tbody>{view.rows.map(r=><tr key={r.handle} data-me={r.handle===data.alias}>
@@ -150,9 +186,9 @@ function Standings({ account }: { account: string }) {
             </tr>)}</tbody>
           </table>}
           {!loading&&!error&&view.pages>1&&<div className="qb-row qb-pages">
-            <button className="qb-button" disabled={view.current===1} onClick={()=>{setLoading(true);setPage(view.current-1)}}>Previous</button>
+            <button className="qb-button" disabled={saving||view.current===1} onClick={()=>{setLoading(true);setPage(view.current-1)}}>Previous</button>
             <p aria-live="polite">{view.current} / {view.pages}</p>
-            <button className="qb-button" disabled={view.current===view.pages} onClick={()=>{setLoading(true);setPage(view.current+1)}}>Next</button>
+            <button className="qb-button" disabled={saving||view.current===view.pages} onClick={()=>{setLoading(true);setPage(view.current+1)}}>Next</button>
           </div>}
         </section>
       </>}
