@@ -27,7 +27,7 @@ case = "full"
 
 def intercept(route):
     req = route.request
-    if req.url.startswith(origin+"/"):
+    if req.url.startswith((origin+"/","blob:"+origin+"/")):
         return route.continue_()
     path = urlsplit(req.url).path
     def reply(data):
@@ -41,6 +41,7 @@ def intercept(route):
             body = req.post_data_json
             assert body["p_account"] == user["id"] and body["p_lab"] == "calculator"
             assert body["p_details"]["expected"] == "difference"
+            assert body["p_image"] == (None if writes else expected_image)
             writes.append(body["p_details"]["title"])
             if len(writes) == 2:
                 return reply(dict(ticket=1102,outcome="Duplicate",feedback="Already reported. No extra XP."))
@@ -109,6 +110,73 @@ with sync_playwright() as pw:
                             "priority":"P2 · High","expected":"difference"}.items():
             form.locator(f"select[name={name}]").select_option(value)
         click("Submit report")
+    # Delay only the completion of a real, locally decoded PNG. No external uploads.
+    page.evaluate("""() => {
+      const decode = HTMLImageElement.prototype.decode
+      const revoke = URL.revokeObjectURL.bind(URL)
+      window.held = []
+      window.revoked = []
+      URL.revokeObjectURL = url => { revoked.push(url); revoke(url) }
+      HTMLImageElement.prototype.decode = async function() {
+        const url = this.src
+        await decode.call(this)
+        if (!url.startsWith('blob:') || !window.holdNext) return
+        window.holdNext = false
+        await new Promise(resolve => held.push({url,resolve}))
+      }
+    }""")
+    picker = form.locator('input[type=file]')
+    preview = form.get_by_alt_text("Screenshot preview")
+    send = form.get_by_role("button",name="Submit report",exact=True)
+    def select_image(color, hold=False):
+        png = page.evaluate("""([color,hold]) => {
+          window.holdNext = hold
+          const canvas = document.createElement("canvas")
+          canvas.width = canvas.height = 8
+          const ctx = canvas.getContext("2d")
+          ctx.fillStyle = color
+          ctx.fillRect(0,0,8,8)
+          return canvas.toDataURL().split(",")[1]
+        }""",[color,hold])
+        picker.set_input_files(dict(name="fixture.png",mimeType="image/png",buffer=base64.b64decode(png)))
+    def release(index):
+        assert page.evaluate("i => revoked.includes(held[i].url)", index)
+        page.evaluate("async i => { held[i].resolve(); await new Promise(r=>setTimeout(r,0)) }", index)
+
+    title = form.locator("input[name=title]")
+    title.fill("Keep my draft")
+    select_image("red",True)
+    page.wait_for_function("held.length === 1")
+    expect(send).to_be_disabled()
+    expect(send).to_be_enabled(timeout=18000)
+    expect(form.get_by_role("alert")).to_contain_text("took too long")
+    expect(title).to_have_value("Keep my draft")
+    expect(picker).to_be_enabled()
+    expect(preview).to_have_count(0)
+    assert not writes
+    print("PASS",engine,"screenshot timeout restores submission and keeps the draft without writing")
+
+    select_image("blue")
+    expect(preview).to_be_visible()
+    chosen = preview.get_attribute("src")
+    assert chosen.startswith("data:image/jpeg;base64,")
+    release(0)
+    expect(preview).to_have_attribute("src",chosen)
+    select_image("green",True)
+    page.wait_for_function("held.length === 2")
+    click("Cancel preparation")
+    expect(send).to_be_enabled()
+    expect(preview).to_have_attribute("src",chosen)
+    click("Remove screenshot")
+    release(1)
+    expect(preview).to_have_count(0)
+    expect(title).to_have_value("Keep my draft")
+    assert not writes
+    print("PASS",engine,"cancelled and late image loads cannot replace or restore evidence")
+    select_image("blue")
+    expect(preview).to_be_visible()
+    expected_image = preview.get_attribute("src").split(",",1)[1]
+
     # Even a brief full-screen overlay after saving can swallow the next keystrokes.
     page.evaluate("""() => {
       window.blocked = false
@@ -118,6 +186,7 @@ with sync_playwright() as pw:
     submit()
     expect(page.get_by_role("alert")).to_contain_text("Ticket saved")
     expect(form).to_contain_text("QA-1101")
+    expect(preview).to_have_count(0)
     expect(page.locator("#qw-complete")).to_have_count(0)
     expect(count).not_to_be_visible()
     check_reads([0,2])

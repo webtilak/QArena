@@ -75,15 +75,31 @@ function Workspace({owner, difficulty = "Easy", points = 20, bonus = 0, resetCar
   const [receipt,record]=useState<Receipt|null>(null)
   const [checked,setChecked]=useState(false)
   const browser=browserName(navigator.userAgent)
-  async function prepare(file:File){
+  const preparation=useRef<(() => void) | null>(null)
+  useEffect(() => () => preparation.current?.(), [])
+  function cancelPreparation(){
+    preparation.current?.()
+    preparation.current=null
+    encode(false)
+  }
+  function prepare(file:File){
+    if(preparation.current)return
     record(null);setFeedback("");encode(true);warnImage("")
-    try{attach(await screenshot(file))}
-    catch(error){
-      const reason=error instanceof Error && error.name==="UploadError"
-        ? error.message : "This file could not be opened. Choose a working image."
-      warnImage(reason+(image?" Your previous screenshot is still attached.":""))
+    function finish(next:string|null, reason=""){
+      preparation.current=null
+      encode(false)
+      if(next)attach(next)
+      else warnImage(reason+(image?" Your previous screenshot is still attached.":""))
     }
-    finally{encode(false)}
+    preparation.current=readWithDeadline(async signal=>{
+      try{return {jpeg:await screenshot(file,signal),reason:""}}
+      catch(error){
+        const reason=error instanceof Error && error.name==="UploadError"
+          ? error.message : "This file could not be opened. Choose a working image."
+        return {jpeg:null,reason}
+      }
+    }, result=>finish(result.jpeg,result.reason),
+    ()=>finish(null,"Preparing the screenshot took too long. Try again or submit without a new image."))
   }
   const hasDraft=!!image||Object.values(draft).some(Boolean)
   const [mobile,setMobile]=useState(()=>window.matchMedia("(max-width: 919px)").matches)
@@ -346,11 +362,14 @@ function Workspace({owner, difficulty = "Easy", points = 20, bonus = 0, resetCar
             <div className="qa48 qw-full">
               <label>Screenshot · optional
                 <input disabled={encoding} type="file" accept="image/png,image/jpeg,image/webp" onChange={e=>{
-                  const file=e.target.files?.[0];e.target.value="";if(file)void prepare(file)
+                  const file=e.target.files?.[0];e.target.value="";if(file)prepare(file)
                 }}/>
               </label>
               <small>PNG, JPG or WebP up to 5 MB. Crop personal details. Each submission keeps its own copy, including retries.</small>
-              {encoding&&<p>Preparing screenshot…</p>}
+              {encoding&&<div className="qa48-row">
+                <p role="status">Preparing screenshot…</p>
+                <button type="button" onClick={cancelPreparation}>Cancel preparation</button>
+              </div>}
               {imageError&&<p className="qw-error" role="alert">{imageError}</p>}
               {image&&<><img src={"data:image/jpeg;base64,"+image} alt="Screenshot preview"/>
                 <button type="button" disabled={encoding} onClick={()=>{record(null);setFeedback("");attach(null);warnImage("")}}>Remove screenshot</button></>}
