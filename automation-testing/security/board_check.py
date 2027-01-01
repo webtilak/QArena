@@ -51,9 +51,139 @@ def intercept(route):
     route.abort()
 
 
+def link_navigation_key(p, engine):
+    if engine != "webkit":
+        return "Tab"
+    # Measure native link navigation outside QArena, before any app scripts run.
+    p.set_content('<input id="start"><a href="#end" id="plain">Plain link</a><input id="end">')
+    for key in ("Tab", "Alt+Tab"):
+        p.locator("#start").focus()
+        p.keyboard.press(key)
+        target = p.evaluate("document.activeElement.id")
+        print("WebKit plain link probe", key, "reached", target or "document", flush=True)
+        if target == "plain":
+            return key
+        if key == "Tab":
+            assert target == "end", "Tab did not advance to either the link or the following input"
+    # Only used if Tab skipped an ordinary link and the alternate key did not reach it.
+    return None
+
+
+def check_skip_link(p, skip, key):
+    expect(skip).to_have_attribute("href", "#qm-content")
+    # Verify sequence independently, including on ports that tab only to form fields.
+    assert skip.evaluate("""link => {
+        const stops = Array.from(document.querySelectorAll('*')).filter(el =>
+            el.tabIndex >= 0 && !el.matches(':disabled') && !el.closest('[inert]') &&
+            el.getClientRects().length && getComputedStyle(el).visibility === 'visible')
+        return link.tabIndex === 0 && stops[0] === link && !stops.some(el => el.tabIndex > 0)
+    }"""), "Skip to content must be the first eligible control"
+    if key:
+        p.keyboard.press(key)
+    else:
+        print("LIMIT WebKit omitted plain links. Checking DOM order, focus and Enter separately.", flush=True)
+        skip.focus()
+    print("Skip navigation", key or "direct focus", "reached", p.evaluate(
+        "document.activeElement.tagName + ' ' + (document.activeElement.id || document.activeElement.className)"),
+        flush=True)
+    expect(skip).to_be_focused()
+    expect(skip).to_be_in_viewport()
+    p.keyboard.press("Enter")
+    expect(p.locator("#qm-content")).to_be_focused()
+    expect(p).to_have_url(origin + "/support")
+
+
+def check_navigation(browser, engine):
+    # Use a fresh session so the leaderboard's delayed replies stay isolated.
+    p = browser.new_page(service_workers="block", reduced_motion="reduce",
+                         viewport={"width":320, "height":568}, has_touch=True)
+    p.set_default_timeout(10000)
+    p.bring_to_front()
+    key = link_navigation_key(p, engine)
+    p.route("**/*", intercept)
+    p.on("pageerror", lambda e: errors.append(str(e)))
+    p.add_init_script("localStorage.setItem('sb-qa-security-auth-token',JSON.stringify("+json.dumps(session())+"))")
+    p.goto(origin + "/support")
+    p.locator("#qa-screen[hidden] ~ #root:not([inert]) main h1").wait_for()
+    menu = p.locator("#qm-open")
+    dialog = p.locator(".qm-drawer")
+    close = dialog.get_by_role("button", name="Close navigation", exact=True)
+    support = dialog.get_by_role("link", name="Support", exact=True)
+    skip = p.get_by_role("link", name="Skip to content", exact=True)
+    p.bring_to_front()
+    check_skip_link(p, skip, key)
+    expect(menu).to_have_attribute("aria-controls", "qm-navigation")
+    expect(menu).to_have_attribute("aria-haspopup", "dialog")
+    expect(menu).to_have_attribute("aria-expanded", "false")
+    menu.focus()
+    p.keyboard.press("Enter")
+    expect(close).to_be_focused()
+    expect(menu).to_have_attribute("aria-expanded", "true")
+    expect(support).to_have_attribute("aria-current", "page")
+    p.keyboard.press("Escape")
+    expect(dialog).to_be_hidden()
+    expect(menu).to_be_focused()
+    expect(menu).to_have_attribute("aria-expanded", "false")
+    print("PASS", engine, "member skip link, keyboard open, Escape and focus return")
+
+    menu.tap()
+    expect(close).to_be_focused()
+    for target in (menu, close, support):
+        box = target.bounding_box()
+        assert box and min(box["width"], box["height"]) >= 44, box
+    p.set_viewport_size({"width":568, "height":320})
+    links = dialog.locator(".qm-drawer-links a")
+    expect(links).to_have_count(7)
+    for link in links.all():
+        link.focus()
+        expect(link).to_be_in_viewport(ratio=0.99)
+        expect(close).to_be_in_viewport(ratio=0.99)
+    expect(support).to_be_focused()
+    assert p.evaluate("document.documentElement.scrollWidth <= innerWidth")
+    close.tap()
+    expect(menu).to_be_focused()
+    expect(menu).to_have_attribute("aria-expanded", "false")
+    print("PASS", engine, "44px menu targets and reachable landscape close control")
+
+    menu.tap()
+    expect(close).to_be_focused()
+    desktop = {"width":1280, "height":720}
+    mobile = {"width":320, "height":568}
+    p.set_viewport_size(desktop)
+    expect(dialog).to_be_hidden()
+    expect(p.locator(".qm-side a[href='/support']")).to_be_focused()
+    collapse = p.locator("#qm-collapse")
+    collapse.click()
+    expect(collapse).to_have_attribute("aria-expanded", "false")
+    p.locator(".qm-side a[href='/profile']").focus()
+    p.set_viewport_size(mobile)
+    expect(menu).to_be_focused()
+    expect(menu).to_have_attribute("aria-expanded", "false")
+    copy = p.locator("#support button")
+    copy.focus()
+    for size in (desktop, mobile):
+        p.set_viewport_size(size)
+        expect(collapse if size == desktop else menu).to_be_visible()
+        expect(copy).to_be_focused()
+    menu.tap()
+    dialog.get_by_role("link", name="Leaderboard", exact=True).tap()
+    expect(p).to_have_url(origin + "/leaderboard")
+    expect(dialog).to_be_hidden()
+    expect(menu).to_have_attribute("aria-expanded", "false")
+    expect(p.locator(".qm-top strong")).to_have_text("Leaderboard")
+    expect(p.locator("#qa-screen[hidden] ~ #root:not([inert]) main h1")).to_be_visible()
+    assert p.evaluate("document.documentElement.scrollWidth <= innerWidth")
+    p.unroute_all(behavior="wait")
+    p.close()
+    assert not errors, errors
+    print("PASS", engine, "member resize focus, content focus and touch route change")
+
+
 with sync_playwright() as pw:
     engine = os.getenv("QA_BROWSER", "chromium")
     browser = getattr(pw, engine).launch(executable_path=os.getenv("CHROMIUM") if engine=="chromium" else None)
+    check_navigation(browser, engine)
+    queries.clear()
     page = browser.new_page(service_workers="block", reduced_motion="reduce")
     page.route("**/*", intercept)
     page.on("pageerror", lambda e: errors.append(str(e)))
@@ -265,5 +395,6 @@ with sync_playwright() as pw:
     assert page.evaluate("aliasCalls.map(c=>c.handle)") == ["NextPlayer","Taken_17","","Fresh_17"]
     print("PASS", engine, "confirmed rejoin refreshes standings and preserves period")
     assert not errors, errors
+    page.close()
     browser.close()
     print("PASS",engine,"pagination, search, period reset, missing chunk recovery")

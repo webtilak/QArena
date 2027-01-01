@@ -19,8 +19,21 @@ export default function MemberShell({children}:{children:ReactNode}) {
     try { return localStorage.getItem("qa.nav.compact")==="1" } catch { return false }
   })
   const drawer = useRef<HTMLDialogElement>(null)
+  const opener = useRef<HTMLButtonElement>(null)
+  const closer = useRef<HTMLButtonElement>(null)
+  const sidebar = useRef<HTMLElement>(null)
+  const [expanded,setExpanded] = useState(false)
   const path = pathname.toLowerCase().replace(/\/+$/,"")
   const selected = items.find(([url])=>url===path) ?? items[1]
+  function open() {
+    const dialog = drawer.current
+    if (!dialog || dialog.open) return
+    // Touch browsers do not always focus the trigger before opening a dialog.
+    opener.current?.focus({preventScroll:true})
+    dialog.showModal()
+    setExpanded(true)
+    closer.current?.focus()
+  }
   function close() { drawer.current?.close() }
   function toggle() {
     try {localStorage.setItem("qa.nav.compact",compact?"0":"1")} catch { /* optional preference */ }
@@ -28,34 +41,68 @@ export default function MemberShell({children}:{children:ReactNode}) {
   }
   useEffect(()=>{
     const desktop=window.matchMedia("(min-width: 1024px)")
-    const resize=()=>{if(desktop.matches)drawer.current?.close()}
+    // A hidden control can lose focus before the media query change event.
+    let last: Element | null = null
+    function remember(event: Event) {
+      last = event.target instanceof Element
+        ? event.target.closest(".qm-side, #qm-collapse, #qm-open, .qm-drawer") : null
+    }
+    function resize() {
+      if (desktop.matches) {
+        const transfer = drawer.current?.open || last === opener.current
+        drawer.current?.close()
+        if (transfer) sidebar.current?.querySelector<HTMLElement>('[aria-current="page"]')?.focus()
+      } else if (last === sidebar.current || last?.id === "qm-collapse") {
+        opener.current?.focus({preventScroll:true})
+      }
+    }
+    document.addEventListener("focusin",remember)
+    document.addEventListener("pointerdown",remember)
     desktop.addEventListener("change",resize)
-    return ()=>desktop.removeEventListener("change",resize)
+    return ()=>{
+      document.removeEventListener("focusin",remember)
+      document.removeEventListener("pointerdown",remember)
+      desktop.removeEventListener("change",resize)
+    }
   },[])
   useEffect(()=>{ drawer.current?.close() },[key])
   function navigation(mobile=false) {
-    return <nav className="qm-nav" aria-label={mobile?"Mobile navigation":"Member navigation"}>
-      <div className="qm-brand"><Link to="/dashboard" onClick={close} aria-label="QArena dashboard"><i><Bug size={21}/></i><span>QA<b>rena</b></span></Link>
-        {mobile && <button aria-label="Close navigation" onClick={close}><X size={21}/></button>}
-      </div>
-      {items.map(([url,title,Icon],i)=><div key={url} className={i===5?"qm-account-group":""}>
+    const links = items.map(([url,title,Icon],i)=><div key={url} className={i===5?"qm-account-group":""}>
         {(i===0||i===5)&&<small>{i===0?"Practice":"Personal"}</small>}
         <Link to={url} title={title} aria-label={title} onClick={close} aria-current={selected[0]===url?"page":undefined}>
           <Icon size={18} aria-hidden="true"/><span>{title}</span>
         </Link>
-      </div>)}
+      </div>)
+    return <nav className="qm-nav" aria-label={mobile?"Mobile navigation":"Member navigation"}>
+      <div className="qm-brand"><Link to="/dashboard" onClick={close} aria-label="QArena dashboard"><i><Bug size={21}/></i><span>QA<b>rena</b></span></Link>
+        {mobile && <button ref={closer} aria-label="Close navigation" onClick={close}><X size={21}/></button>}
+      </div>
+      {mobile ? <div className="qm-drawer-links" tabIndex={-1} onFocus={event=>{
+        // Keep the outline visible when a link sits just past the scroll edge.
+        if (event.target.matches("a")) {
+          event.target.scrollIntoView({block:"nearest",behavior:"instant"})
+        }
+      }}>{links}</div> : links}
     </nav>
   }
   return <div className={"qm-app"+(compact?" qm-compact":"")}>
-    <aside className="qm-side">{navigation()}</aside>
-    <dialog ref={drawer} className="qm-drawer" aria-label="Navigation" onClick={e=>{if(e.target===e.currentTarget)close()}}>{navigation(true)}</dialog>
+    <a className="qm-skip" href="#qm-content" onClick={event=>{
+      event.preventDefault()
+      const target = document.getElementById("qm-content")
+      target?.focus({preventScroll:true})
+      target?.scrollIntoView({block:"start",behavior:"instant"})
+    }}>Skip to content</a>
+    <aside ref={sidebar} className="qm-side">{navigation()}</aside>
+    <dialog ref={drawer} id="qm-navigation" className="qm-drawer"
+      onClose={event=>setExpanded(event.currentTarget.open)} aria-label="Navigation" onClick={e=>{if(e.target===e.currentTarget)close()}}>{navigation(true)}</dialog>
     <div className="qm-work">
       <header className="glass-navbar qm-top">
         <button id="qm-collapse" aria-label={compact?"Expand sidebar":"Collapse sidebar"} aria-expanded={!compact} onClick={toggle}><PanelLeft size={19}/></button>
-        <button id="qm-open" aria-label="Open navigation" onClick={()=>drawer.current?.showModal()}><Menu size={21}/></button>
+        <button ref={opener} id="qm-open" aria-label="Open navigation" aria-haspopup="dialog"
+          aria-controls="qm-navigation" aria-expanded={expanded} onClick={open}><Menu size={21}/></button>
         <strong>{selected[1]}</strong>
       </header>
-      {children}
+      <div id="qm-content" tabIndex={-1}>{children}</div>
     </div>
   </div>
 }
