@@ -1,4 +1,4 @@
-import { useContext, useEffect, useRef, useState, type SyntheticEvent } from "react"
+import { useContext, useEffect, useId, useRef, useState, type SyntheticEvent } from "react"
 import type { User } from "@supabase/supabase-js"
 import { replacementCheck, verifiedApps } from "../features/authenticatorDevices"
 import { reconcileInventory } from "../features/deviceInventory"
@@ -38,6 +38,9 @@ export default function DeviceHelp({user, setBusy: lock}: {user: User; setBusy: 
   const apps = verifiedApps(user)
   const [busy, setBusy] = useState(false)
   const [message, setMessage] = useState("")
+  const [invalidCode, setInvalidCode] = useState(false)
+  const errorId = useId()
+  const trigger = useRef<HTMLButtonElement>(null)
   const active = useRef(0)
   const sequence = useRef(0)
   useEffect(() => () => { active.current = 0 }, [])
@@ -46,6 +49,7 @@ export default function DeviceHelp({user, setBusy: lock}: {user: User; setBusy: 
   async function check(target: string) {
     if (!supabase || active.current) return
     report(null)
+    setInvalidCode(false)
     selectPair(null)
     const ticket = ++sequence.current
     active.current = ticket
@@ -69,6 +73,7 @@ export default function DeviceHelp({user, setBusy: lock}: {user: User; setBusy: 
   }
 
   function clear() {
+    setInvalidCode(false)
     active.current = 0
     setMessage("")
     setBusy(false)
@@ -81,8 +86,9 @@ export default function DeviceHelp({user, setBusy: lock}: {user: User; setBusy: 
     if (!pair || active.current || !supabase) return
     const form = event.currentTarget
     const code = String(new FormData(form).get("remainingCode") ?? "")
+    if (!/^[0-9]{6}$/.test(code)) return setInvalidCode(true)
     form.reset()
-    if (!/^[0-9]{6}$/.test(code)) return setMessage("Enter all six digits.")
+    setInvalidCode(false)
     const ticket = ++sequence.current
     active.current = ticket
     lock(true)
@@ -137,19 +143,35 @@ export default function DeviceHelp({user, setBusy: lock}: {user: User; setBusy: 
     <p>Which authenticator is affected? You can test the other authenticator without replacing or removing either entry.</p>
     <div className="qs-actions">
       {apps.map((app, i) => <button type="button" key={app.id} className="qs-secondary"
-        disabled={busy || sending || !supabase} onClick={() => check(app.id)}>
+        disabled={busy || sending || !supabase} onClick={event => {
+          trigger.current = event.currentTarget
+          void check(app.id)
+        }}>
         {app.friendly_name?.trim() || `Device ${i+1}`}
       </button>)}
     </div>
     {pair && <form key={pair.otherId} onSubmit={verify}>
       <label>6-digit code from {pair.name}
         <input name="remainingCode" type="text" inputMode="numeric" autoComplete="one-time-code"
-          required pattern="[0-9]{6}" maxLength={6} disabled={sending}/>
+          required pattern="[0-9]{6}" maxLength={6} disabled={sending}
+          aria-invalid={invalidCode || undefined} aria-describedby={invalidCode ? errorId : undefined}
+          onInvalid={event => {
+            // Keep browser validation, but show the error beside the field.
+            event.preventDefault()
+            setMessage("")
+            setInvalidCode(true)
+            event.currentTarget.focus()
+          }}
+          onInput={() => setInvalidCode(false)}/>
       </label>
+      {invalidCode && <p id={errorId} role="alert">Enter all six digits from your authenticator app.</p>}
       <p>Use a fresh code from a phone you control. Verification may sign you out on other devices.</p>
       <div className="qs-actions">
         <button className="qs-primary" disabled={sending}>{sending ? "Verifying…" : "Verify other device"}</button>
-        <button className="qs-secondary" type="button" disabled={sending} onClick={clear}>Cancel</button>
+        <button className="qs-secondary" type="button" disabled={sending} onClick={() => {
+          clear()
+          trigger.current?.focus()
+        }}>Cancel</button>
       </div>
     </form>}
     <div role="status">{busy ? "Checking your devices…" : message}</div>

@@ -204,14 +204,42 @@ with sync_playwright() as pw:
         click(target+" device")
         expect(field).to_be_visible()
         expect(panel.locator("label")).to_contain_text(other+" device")
-        field.fill("123")
-        click("Verify other device")
-        expect(field).to_have_value("123")
+        # Keep invalid input local and make the reason available to screen readers.
+        problem = panel.get_by_role("alert")
+        opener = panel.get_by_role("button", name=target+" device", exact=True)
+        for value in ("", "12a456", "123"):
+            field.fill(value)
+            expect(problem).to_have_count(0)
+            if value == "12a456":
+                field.press("Enter")
+            else:
+                click("Verify other device")
+            expect(problem).to_contain_text("Enter all six digits")
+            expect(field).to_have_value(value)
+            expect(field).to_be_focused()
+            expect(field).to_have_attribute("aria-invalid", "true")
+            error_id = problem.get_attribute("id")
+            assert error_id and field.get_attribute("aria-describedby") == error_id
+            assert lookups == ["normal"] and not events
+        assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
         click("Cancel")
         expect(field).to_have_count(0)
-        assert not events
+        expect(problem).to_have_count(0)
+        expect(opener).to_be_focused()
+        assert lookups == ["normal"] and not events
+        print("PASS", engine, width, "inline code feedback, no verification and Cancel restores device focus")
         click(target+" device")
+        expect(field).to_have_value("")
+        expect(problem).to_have_count(0)
+        field.fill("12")
+        field.press("Enter")
+        expect(problem).to_be_visible()
         field.fill("123456")
+        expect(problem).to_have_count(0)
+        assert field.get_attribute("aria-invalid") is None
+        assert field.get_attribute("aria-describedby") is None
+        assert lookups == ["normal"]*2 and not events
+        print("PASS", engine, width, "reopened device form is empty and corrected input clears the error")
         mode = "changed"
         click("Verify other device")
         expect(panel).to_contain_text("list changed")
