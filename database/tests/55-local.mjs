@@ -27,6 +27,8 @@ for(const f of fs.readdirSync('database').filter(x=>!x.includes('check')&&x.ends
 const checks = await db.query(fs.readFileSync('database/55-check.sql','utf8'))
 if (!Object.values(checks.rows[0]).every(x=>x===true)) throw Error(JSON.stringify(checks.rows))
 await sql(fs.readFileSync('database/tests/55-access.sql','utf8')); console.log('Access tests PASS')
+await sql(fs.readFileSync('database/tests/82-journey.sql','utf8'))
+console.log('PASS database journey, three attempts, one report, one badge and 20 XP')
 await sql(fs.readFileSync('database/tests/56-board.sql','utf8'))
 console.log('10,001 ranked members and access checks PASS')
 await sql(fs.readFileSync('database/56-rollback.sql','utf8'))
