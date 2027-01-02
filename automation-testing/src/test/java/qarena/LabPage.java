@@ -10,7 +10,10 @@ final class LabPage {
     void open(String slug) {
         MemberFixture.install(page, true);
         page.navigate("/challenges/" + slug);
-        // Wait for the practice form to become interactive before filling fields.
+        waitForWorkspace();
+    }
+    private void waitForWorkspace() {
+        // A reload can restore progress before the loading screen releases the inputs.
         page.locator("#qa-screen[hidden] ~ #root:not([inert]) main form").first().waitFor();
     }
     Locator field(String name) { return page.locator("[name='" + name + "']"); }
@@ -21,6 +24,7 @@ final class LabPage {
         page.getByRole(AriaRole.BUTTON, new Page.GetByRoleOptions().setName(label).setExact(true)).click();
     }
     void subtract() {
+        waitForWorkspace();
         field("left").fill("5");
         field("right").fill("10");
         page.locator("input[aria-label='Subtract'] + span").click();

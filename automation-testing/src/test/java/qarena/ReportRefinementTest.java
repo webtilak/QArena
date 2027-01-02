@@ -52,7 +52,22 @@ public class ReportRefinementTest {
                 assertThat(card.locator(".qw-next")).hasAttribute("href","/challenges/cart");
                 for(int width:new int[]{1280,941,920,919,768,390,320}){
                     page.setViewportSize(width,800);
-                    page.waitForFunction("w => innerWidth===w && !!document.querySelector('.qw-drawer')===(w<920)",width);
+                    try {
+                        page.waitForFunction("""
+                            w => window.innerWidth === w &&
+                              !!document.querySelector('.qw-drawer') ===
+                                window.matchMedia('(max-width: 919px)').matches
+                            """, width);
+                    } catch (com.microsoft.playwright.TimeoutError timeout) {
+                        throw new AssertionError("Report drawer did not match media query at requested width "+width, timeout);
+                    }
+                    if (width <= 919) assertThat(page.locator(".qw-drawer")).hasCount(1);
+                    if (width >= 941) assertThat(page.locator(".qw-drawer")).hasCount(0);
+                    if (width == 320) {
+                        if (Boolean.TRUE.equals(page.evaluate(
+                            "() => document.documentElement.scrollWidth > document.documentElement.clientWidth")))
+                            throw new AssertionError("Horizontal overflow at 320px");
+                    }
                     Boolean valid=(Boolean)card.evaluate("""
                         root => {
                           const box=root.getBoundingClientRect();

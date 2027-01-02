@@ -24,15 +24,15 @@ export default function PracticeTrail() {
           <div className="trail-halo" />
           <div className="trail-wheel"><i /><i /></div>
           <div className="trail-models">
-            <img src={inspect} alt="" loading="lazy" />
-            <img src={report} alt="" loading="lazy" />
-            <img src={award} alt="" loading="lazy" />
+            <img src={inspect} width="640" height="640" alt="" loading="lazy" />
+            <img src={report} width="640" height="640" alt="" loading="lazy" />
+            <img src={award} width="640" height="640" alt="" loading="lazy" />
           </div>
           <div className="trail-spark"><i /><i /></div>
         </div>
         <div className="trail-list">
           <div className="trail-step">
-            <img src={inspect} alt="" loading="lazy" />
+            <img src={inspect} width="640" height="640" alt="" loading="lazy" />
             <small>01 / Test</small>
             <h3>Can you spot the bug?</h3>
             <p>A cart shows two tickets at ₹150 each. There are no fees or discounts. The total shown is ₹250.</p>
@@ -48,7 +48,7 @@ export default function PracticeTrail() {
             </div>
           </div>
           <div className="trail-step">
-            <img src={report} alt="" loading="lazy" />
+            <img src={report} width="640" height="640" alt="" loading="lazy" />
             <small>02 / Report</small>
             <h3>Make it easy to reproduce.</h3>
             <p>Give the next tester the exact steps, then compare what you expected with what you saw.</p>
@@ -59,7 +59,7 @@ export default function PracticeTrail() {
             </div>
           </div>
           <div className="trail-step">
-            <img src={award} alt="" loading="lazy" />
+            <img src={award} width="640" height="640" alt="" loading="lazy" />
             <small>03 / Progress</small>
             <h3>Earn XP for your findings.</h3>
             <p>Choose a lab and submit a report. Each new confirmed bug earns XP. Sign in to save your progress across devices.</p>

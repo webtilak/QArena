@@ -1,10 +1,10 @@
-import { summarize, type Challenge, type Entry } from "./analyticsData"
+import { labProgress, type Lab, type Score } from "./labProgress"
 type Badge = {id:string; title:string}
 type Award = {achievement_id:string; awarded_at:string}
 type Goal = {description:string; count:number; target:number}
 
-export function collection(entries:Entry[], challenges:Challenge[], streaks:{days_active:number}[], catalog:Badge[], awards:Award[]){
-  const {xp,labs,completed:finished}=summarize({entries,labs:challenges,details:[]})
+export function collection(entries:Score[], challenges:Lab[], streaks:{days_active:number}[], catalog:Badge[], awards:Award[]){
+  const {xp,labs,completed:finished}=labProgress(challenges,entries)
   const bugs=labs.reduce((n,lab)=>n+lab.bugs,0)
   const attempted=labs.filter(lab=>lab.bugs>0).length
   const longest=streaks.reduce((n,s)=>Math.max(n,Number(s.days_active)),0)

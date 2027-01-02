@@ -31,7 +31,7 @@ public class SettingsTest {
                 page.locator("input[name=next]").fill("Demo-New-02");
                 page.locator("input[name=confirm]").fill("Demo-Other-03");
                 Locator save=page.locator("button:text-is('Update password')");
-                Locator note=page.locator(".qs-security [role=status]");
+                Locator note=page.locator(".qs-security form [role=status]");
                 save.click();
                 assertThat(note).containsText("do not match");
                 page.locator("input[name=confirm]").fill("Demo-New-02");
@@ -47,7 +47,7 @@ public class SettingsTest {
                 assertThat(note).containsText("invalid or expired");
                 code.fill("123456");
                 save.click();
-                assertThat(note).hasText("Password updated.");
+                assertThat(page.locator(".qs-security > [role=status]")).hasText("Password updated.");
                 assertThat(page.locator("input[type=password]")).hasCount(0);
                 page.locator(".qs-sections button").last().click();
                 assertThat(page.locator(".qs-content")).containsText("scores are hidden");

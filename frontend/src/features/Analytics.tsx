@@ -2,42 +2,41 @@ import { useEffect, useState, type ReactNode } from "react"
 import { Link } from "react-router-dom"
 import { ArrowRight, Bug, CheckCircle2, Flame, RefreshCw, Zap } from "lucide-react"
 import { supabase } from "../lib/supabase"
-import { summarize, type Dataset } from "./analyticsData"
+import { readPages } from "./readPages"
+import { readProgress } from "./progressReads"
+import { readWithDeadline } from "./readWithDeadline"
+import { summarize, type Dataset, type Challenge, type Detail } from "./analyticsData"
 import { levelFor } from "./profileTools"
 import "./dashboard.css"
-import {DailyPractice, useDaily} from "./DailyPractice"
+import { DailyPractice } from "./DailyPractice"
+import { useDaily } from "./useDaily"
 
-type Props = { id: string; name: string; email: string; pendingProfile:boolean; children: ReactNode }
+type Props = { id: string; name: string; email: string; avatar: string; refreshProfile: () => void; pendingProfile:boolean; children: ReactNode }
 
-async function readData(id: string): Promise<Dataset> {
-  if (!supabase) throw new Error("No client")
-  const [labs, tx, reports] = await Promise.all([
-    supabase.from("challenges").select("id,title,difficulty,bug_count,max_xp"),
-    supabase.from("xp_transactions").select("report_id,challenge_id,verified_at,xp").eq("user_id",id),
-    supabase.from("bug_reports").select("id,title,severity,steps,actual,priority").eq("user_id",id).not("verified_at","is",null)
+async function readData(id: string, signal: AbortSignal): Promise<Dataset> {
+  const client = supabase
+  if (!client) throw new Error("No client")
+  const [labs, entries, details] = await Promise.all([
+    readPages<Challenge>(signal, (from, to, options) => client.from("challenges")
+      .select("id,title,difficulty,bug_count,max_xp", options).order("id")
+      .range(from, to).abortSignal(signal), row => row.id),
+    readProgress(id, signal),
+    readPages<Detail>(signal, (from, to, options) => client.from("bug_reports")
+      .select("id,title", options).eq("user_id", id).not("verified_at", "is", null)
+      .order("id").range(from, to).abortSignal(signal), row => row.id)
   ])
-  if (labs.error || tx.error || reports.error || !labs.data.length) throw new Error("Could not load analytics")
-  return { labs: labs.data, entries: tx.data, details: reports.data }
+  if (!labs.length) throw new Error("Could not load analytics")
+  return { labs, entries, details }
 }
 
-export default function Analytics({id,name,email,pendingProfile,children}: Props) {
-  const [avatar,setAvatar] = useState("")
+export default function Analytics({id,name,email,avatar,refreshProfile,pendingProfile,children}: Props) {
   const [data,setData] = useState<Dataset | null>(null)
   const [retry,refresh] = useState(0)
   const practice=useDaily(id,retry)
   const [failed,setFailed] = useState(false)
-  useEffect(() => {
-    let live = true
-    async function readAvatar() {
-      if (!supabase) return
-      const result = await supabase.from("profiles").select("avatar").eq("user_id",id).maybeSingle()
-      if (live) setAvatar(result.data?.avatar ?? "")
-    }
-    void readAvatar().catch(()=>{ if (live) setAvatar("") })
-    readData(id).then(value => { if (live) setData(value) }).catch(() => { if (live) setFailed(true) })
-    return () => {live=false}
-  },[id,retry])
-  function reload() { setData(null); setFailed(false); refresh(n=>n+1) }
+  useEffect(() => readWithDeadline(signal => readData(id, signal), setData,
+    () => setFailed(true)), [id, retry])
+  function reload() { refreshProfile(); setData(null); setFailed(false); refresh(n=>n+1) }
   const [period,setPeriod] = useState(7)
   useEffect(()=>{
     if(data&&!pendingProfile&&window.location.hash==="#daily-practice"){

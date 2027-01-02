@@ -29,10 +29,11 @@ export function validateFile(type: string, size: number) {
     throw new Error("Choose a JPG, PNG or WebP photo up to 5 MB.")
 }
 
-export async function thumbnail(file: File) {
+export async function thumbnail(file: File, signal?: AbortSignal) {
   validateFile(file.type,file.size)
   const image = await createImageBitmap(file)
   try {
+    signal?.throwIfAborted()
     const canvas = document.createElement("canvas")
     canvas.width = canvas.height = 192
     const ctx = canvas.getContext("2d")

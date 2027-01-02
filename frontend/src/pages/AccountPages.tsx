@@ -1,15 +1,14 @@
 import Loading from "@/components/common/Loading"
-import Analytics from "../features/Analytics"
-import { useEffect, useState, type ReactNode, type SyntheticEvent } from "react"
+import { useState, type ReactNode, type SyntheticEvent } from "react"
 import { Link, Navigate, useLocation } from "react-router-dom"
 import { Bug, Eye, EyeOff } from "lucide-react"
 import { supabase } from "../lib/supabase"
 import { useAccount } from "../features/useAccount"
-import { authMessage, checkForm, displayName } from "../features/account"
+import { authMessage, checkForm } from "../features/account"
 
 const field = "mt-2 block w-full rounded-xl border border-white/15 bg-black/30 p-3 text-white focus:outline-violet-400"
 const button = "w-full rounded-xl bg-violet-600 p-3 font-semibold hover:bg-violet-500 disabled:opacity-50"
-function Panel({ title, children }: { title: string; children: ReactNode }) {
+export function Panel({ title, children }: { title: string; children: ReactNode }) {
   return <main className="mx-auto max-w-lg px-5 py-14">
     <Link to="/" className="mb-5 inline-flex text-sm text-violet-300 hover:text-violet-200">← Back to QArena</Link>
     <section className="space-y-6 rounded-3xl border border-white/10 bg-[#111114] p-6 text-white sm:p-9">
@@ -83,6 +82,7 @@ function Credentials({ register }: { register: boolean }) {
 
   return <Panel title={register ? "Create your account" : "Welcome back"}>
     <p className="text-sm leading-6 text-zinc-400">Use your own account here. Only enter dummy data in the practice challenges.</p>
+    {register && <p className="text-sm text-violet-200">Next, verify your account, set up Google Authenticator and enter your date of birth to finish registration.</p>}
     <button type="button" disabled={busy} onClick={googleLogin}
       className="flex w-full items-center justify-center gap-3 rounded-xl bg-white px-4 py-3 font-medium text-zinc-900 hover:bg-zinc-100 disabled:opacity-60">
       Continue with Google
@@ -99,6 +99,7 @@ function Credentials({ register }: { register: boolean }) {
         <button type="button" className="absolute right-3 bottom-3 text-zinc-300" onClick={() => setShow(!show)}
           aria-label={show ? "Hide password" : "Show password"}>{show ? <EyeOff size={20}/> : <Eye size={20}/>}</button>
       </div>
+      {!register && <Link to="/forgot-password" className="block text-right text-violet-300 hover:underline">Forgot password?</Link>}
       {register && <label className="block">Confirm password<input className={field} name="confirm" autoComplete="new-password" type="password" required/></label>}
       {register && <p className="text-zinc-400">Choose a unique password of at least 8 characters.</p>}
       <button disabled={busy} className={button}>{busy ? <Loading label="Please wait…" /> : register ? "Create account" : "Log in"}</button>
@@ -111,40 +112,6 @@ function Credentials({ register }: { register: boolean }) {
   </Panel>
 }
 
-function Profile({ id, name, email }: { id: string; name: string; email: string }) {
-  const [profile, setProfile] = useState("")
-  const [problem, setProblem] = useState("")
-  const [retry, setRetry] = useState(0)
-  useEffect(() => {
-    let live = true
-    const client = supabase
-    if (!client) return
-    async function load() {
-      if (!client) return
-      const read = () => client.from("profiles").select("display_name").eq("user_id", id).maybeSingle()
-      const existing = await read()
-      if (!live) return
-      if (existing.error) throw existing.error
-      if (existing.data) return setProfile(existing.data.display_name)
-      // The Step 13 schema sets user_id from auth.uid(). Never supply it from the form.
-      const result = await client.from("profiles").insert({ display_name: name })
-      if (result.error && result.error.code !== "23505") throw result.error
-      const saved = await read()
-      if (saved.error || !saved.data) throw new Error("Missing profile")
-      if (live) setProfile(saved.data.display_name)
-    }
-    load().catch(() => {
-      if (live) setProblem("Your profile could not be loaded. Please try again.")
-    })
-    return () => { live = false }
-  }, [id, name, retry])
-
-  return <Analytics pendingProfile={!profile && !problem} id={id} name={profile || name} email={email}>
-    <div role="status" className="text-sm text-violet-200">{problem || null}</div>
-    {problem && <button onClick={() => { setProblem(""); setRetry(n => n + 1) }}>Retry profile</button>}
-  </Analytics>
-}
-
 export default function AccountPages() {
   const user = useAccount()
   const location = useLocation()
@@ -154,10 +121,7 @@ export default function AccountPages() {
   if (!supabase) return <Panel title="Setup needed">Check the project URL and publishable key in .env.local, then restart Vite.</Panel>
   if (user === undefined) return <Panel title="Checking session…"><span role="status"><Loading label="Checking session…" block /></span></Panel>
   if (!user && failed) return <Panel title="Sign-in was not completed"><Link to="/login">Return to login and try again.</Link></Panel>
-  if (user) {
-    if (pathname !== "/dashboard") return <Navigate replace to="/dashboard"/>
-    return <Profile key={user.id} id={user.id} name={displayName(user.user_metadata?.display_name ?? user.user_metadata?.full_name ?? user.user_metadata?.name)} email={user.email ?? ""}/>
-  }
+  if (user) return <Navigate replace to="/dashboard"/>
   if (pathname === "/dashboard") return <Navigate replace to="/login"/>
   return <Credentials key={pathname} register={pathname === "/register"}/>
 }

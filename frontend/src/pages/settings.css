@@ -56,3 +56,18 @@
 .qs-card :is(input,textarea){font-size:16px}
 }
 @media(max-width:540px){.qs dl>div{grid-template-columns:minmax(0,1fr);gap:5px;padding:14px 0}.qs-heading button{font-size:13px}.qs .qs-actions button{flex-grow:1}}
+
+.qs-factors{display:grid;gap:8px;margin:14px 0;list-style:none;padding:0}
+.qs-factors li{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;padding:12px 14px;background:#0e0e17;border:1px solid #302e40;border-radius:12px}
+.qs-factors li>div{min-width:0}
+.qs-factors strong{font-weight:600}
+.qs-factors small{display:block;color:#b9b7cb;font-size:12px;margin-top:2px}
+.qs-factors li>span{color:#91ecc3;background:#14332d;border-radius:12px;padding:3px 10px;font-size:12px;font-weight:600}
+
+.qs-device-help{margin-top:16px;border:1px solid var(--line);border-radius:12px;padding:14px 16px;overflow-wrap:anywhere}
+.qs-device-help summary{cursor:pointer;color:#c4b5fd;font-weight:600}
+.qs-device-help p,.qs-device-help .qs-actions,.qs-device-help [role=status]:not(:empty){margin-top:12px}
+.qs-device-help [role=status]{color:#ddd6fe;line-height:1.6}
+.qs-device-help button{max-width:100%;white-space:normal}
+.qs-device-help input{display:block;width:100%;min-width:0;margin-top:8px;padding:12px;border:1px solid #71658d;border-radius:10px;background:#12101c;color:white;font-size:18px;letter-spacing:.25em}
+.qs-device-result{margin-top:14px;padding:12px 16px;border:1px solid #594884;background:#211b35;border-radius:12px;color:#eee8ff}

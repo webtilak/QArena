@@ -12,7 +12,7 @@ export default function AccountPreferences({owner}:{owner:string}){
     let live=true
     async function read(){
       if(!supabase)throw new Error()
-      const {data,error}=await supabase.rpc("qa_board",{p_period:"all"})
+      const {data,error}=await supabase.rpc("qa_board_page",{p_period:"alias"})
       if(error||!data||!("alias" in data))throw new Error()
       if(live)setAlias(data.alias)
     }

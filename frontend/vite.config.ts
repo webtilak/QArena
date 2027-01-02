@@ -10,6 +10,25 @@ export default defineConfig({
     tailwindcss(),
   ],
 
+  // Keep the SDK independently cacheable while preserving synchronous session setup.
+  build: {
+    modulePreload: {
+      // WebKit can retain a failed modulepreload across a reload. Let import()
+      // fetch the route itself once, while still preloading its dependencies.
+      resolveDependencies: (file, deps, { hostType }) =>
+        hostType === "js" ? deps.filter(dep => dep !== file) : deps,
+    },
+    rolldownOptions: {
+      output: {
+        codeSplitting: {
+          groups: [
+            { name: 'supabase', test: /[\\/]node_modules[\\/]@supabase[\\/]/ },
+          ],
+        },
+      },
+    },
+  },
+
   resolve: {
     alias: {
       '@': path.resolve(

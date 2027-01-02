@@ -23,16 +23,24 @@ function uploadError(message:string){
   error.name="UploadError"
   return error
 }
-export async function screenshot(file:File){
+export async function screenshot(file:File, signal:AbortSignal){
+  signal.throwIfAborted()
   if(!["image/png","image/jpeg","image/webp"].includes(file.type))
     throw uploadError("Unsupported file type. Choose a PNG, JPEG or WebP.")
   if(file.size>5*1024*1024)throw uploadError("This image exceeds 5 MB. Crop it or choose a smaller file.")
   if(!file.size)throw uploadError("This file is empty. Choose another image.")
   const image=new Image()
   const url=URL.createObjectURL(file)
+  // Release the local file even when the browser never settles decode().
+  function cancel(){
+    image.removeAttribute("src")
+    URL.revokeObjectURL(url)
+  }
+  signal.addEventListener("abort",cancel,{once:true})
   try{
     image.src=url
     try{await image.decode()}catch{throw uploadError("This image could not be decoded. Export a new copy and try again.")}
+    signal.throwIfAborted()
     if(image.naturalWidth*image.naturalHeight>24000000)throw uploadError("This image exceeds 24 megapixels. Crop it before attaching.")
     const canvas=document.createElement("canvas")
     const ctx=canvas.getContext("2d")
@@ -48,5 +56,8 @@ export async function screenshot(file:File){
       if(data.startsWith("data:image/jpeg;base64,")&&data.length<=400023)return data.slice(23)
     }
     throw uploadError("This image could not be compressed enough. Crop it to the relevant area.")
-  }finally{URL.revokeObjectURL(url)}
+  }finally{
+    signal.removeEventListener("abort",cancel)
+    if(!signal.aborted)URL.revokeObjectURL(url)
+  }
 }

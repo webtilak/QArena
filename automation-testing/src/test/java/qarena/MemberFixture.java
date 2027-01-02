@@ -11,7 +11,7 @@ final class MemberFixture {
         String module = """
             const id = '00000000-0000-4000-8000-000000000001';
             const provider=sessionStorage.getItem('test.provider')||'email';
-            const user = {id,app_metadata:{provider,providers:[provider]}, email:'qa@example.invalid',user_metadata:{display_name:'Tester'}};
+            const user = {id,factors:[{id:'device',factor_type:'totp',status:'verified'}],app_metadata:{provider,providers:[provider]}, email:'qa@example.invalid',user_metadata:{display_name:'Tester'}};
             const key = 'test.session';
             if (sessionStorage.getItem(key) === null) sessionStorage.setItem(key, 'INITIAL');
             const active = () => sessionStorage.getItem(key) === 'yes';
@@ -20,6 +20,7 @@ final class MemberFixture {
             const reports = () => JSON.parse(sessionStorage.getItem('test.reports') || '[]');
             export const supabase = {
               auth: {
+                mfa:{async getAuthenticatorAssuranceLevel(){return {data:{currentLevel:'aal2'},error:null}}},
                 onAuthStateChange(cb) {
                   listeners.add(cb);
                   cb('INITIAL_SESSION',active()?{user}:null);
@@ -47,7 +48,7 @@ final class MemberFixture {
                 if(table==='qa_attempts'){
                   let data=JSON.parse(sessionStorage.getItem('test.attempts')||'[]');
                   return {select(){return this},eq(key,value){data=data.filter(r=>r[key]===value);return this},
-                    order(){return this},range(a,b){return {data:data.slice(a,b+1),error:null}}};
+                    order(){return this},range(a,b){return {data:data.slice(a,b+1),count:data.length,error:null,abortSignal(){return this}}}};
                 }
                 // Profile editor fixture
                 const data = table==='challenges' ? [{id:'calculator',title:'Calculator',difficulty:'Easy',bug_count:5,max_xp:100}]
@@ -56,11 +57,18 @@ final class MemberFixture {
                   : table==='xp_transactions' ? reports().filter(r=>r.verified_at).map(r=>({
                       report_id:r.id,challenge_id:r.challenge_id,verified_at:r.verified_at,xp:20
                     })) : table==='bug_reports' ? reports() : [];
-                return {data,error:null,select(){return this},eq(){return this},not(){return this},order(){return this},
+                return {data,error:null,abortSignal(){return this},select(){return this},eq(){return this},not(){return this},order(){return this},
+                  range(a,b){this.data=data.slice(a,b+1);this.count=data.length;return this},
                   async single(){return {data:{display_name:'Tester',bio:'',avatar:'',github:'',linkedin:''}}},
                   async maybeSingle(){return {data:{display_name:'Tester',avatar:''}}}};
               },
-              async rpc(name,args) {
+              rpc(name,args) {
+                const response=this.fixtureRpc(name,args);
+                response.abortSignal=()=>response;
+                return response;
+              },
+              async fixtureRpc(name,args) {
+                if(name==='qa_registered')return {data:true,error:null};
                 if(name==='qa_daily' && active() && args.p_account===id){
                   const day='2026-12-23', key='test.daily';
                   const d=JSON.parse(sessionStorage.getItem(key)||'null')||{
@@ -75,6 +83,17 @@ final class MemberFixture {
                     sessionStorage.setItem(key,JSON.stringify(d));
                   }
                   return {data:d,error:null};
+                }
+                if(name==='qa_board_page' && active()){
+                  const board=JSON.parse(sessionStorage.getItem('test.board')||'{}');
+                  const alias=board.alias||null;
+                  if(args.p_period==='alias')return {data:{alias},error:null};
+                  const all=board[args.p_period]||[], top=all.filter(r=>r.place<=3);
+                  const matches=all.filter(r=>r.handle.toLowerCase().includes(args.p_search.toLowerCase()));
+                  const pages=Math.max(1,Math.ceil(matches.length/10)), current=Math.min(pages,args.p_page);
+                  return {data:{alias,total:all.length,matched:matches.length,pages,current,
+                    mine:all.find(r=>r.handle===alias)||null,top:top.slice(0,12),topCount:top.length,
+                    rows:matches.slice((current-1)*10,current*10)},error:null};
                 }
                 if(name==='qa_board' && active()){
                   const board=JSON.parse(sessionStorage.getItem('test.board')||'{}');
